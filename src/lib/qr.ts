@@ -1,0 +1,265 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import QRCode from "qrcode";
+import JSZip from "jszip";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+
+function findLanIpv4Address(): string | null {
+  const ifaces = os.networkInterfaces();
+  const candidates: Array<{ name: string; address: string; score: number }> = [];
+
+  for (const [name, list] of Object.entries(ifaces)) {
+    if (!list) continue;
+    const lower = name.toLowerCase();
+    // Skip virtual adapters like WSL, Hyper-V, VirtualBox, VMware
+    if (
+      lower.includes("wsl") ||
+      lower.includes("vethernet") ||
+      lower.includes("hyper-v") ||
+      lower.includes("virtual") ||
+      lower.includes("vmware") ||
+      lower.includes("loopback")
+    ) {
+      continue;
+    }
+
+    for (const net of list) {
+      if (net.family === "IPv4" && !net.internal) {
+        let score = 1;
+        if (lower.includes("wi-fi") || lower.includes("wifi") || lower.includes("wlan")) {
+          score = 3;
+        } else if (lower.includes("ethernet")) {
+          score = 2;
+        }
+        candidates.push({ name, address: net.address, score });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.address ?? null;
+}
+
+/**
+ * Resolves a phone-scannable base URL for QR codes.
+ * When accessed via localhost during local dev, swaps localhost for the laptop's active LAN/Wi-Fi IP
+ * so phones on the same Wi-Fi can open the menu directly.
+ */
+export function resolveQrBaseUrl(requestOrigin?: string): string {
+  const configured = process.env.APP_BASE_URL?.trim();
+  if (configured && !configured.includes("localhost") && !configured.includes("127.0.0.1")) {
+    return configured.replace(/\/$/, "");
+  }
+
+  const origin = (requestOrigin || configured || "http://localhost:3000").replace(/\/$/, "");
+  try {
+    const parsed = new URL(origin);
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      const lanIp = findLanIpv4Address();
+      if (lanIp) {
+        parsed.hostname = lanIp;
+        return parsed.toString().replace(/\/$/, "");
+      }
+    }
+    return origin;
+  } catch {
+    return origin;
+  }
+}
+
+function ensureQrDir(): string {
+  const dir = path.join(process.cwd(), "public", "uploads", "qr");
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+export function buildAbsoluteQrTargetUrl(
+  baseUrl: string,
+  relativePath: string
+): string {
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  const cleanRel = relativePath.startsWith("/")
+    ? relativePath
+    : `/${relativePath}`;
+  return `${cleanBase}${cleanRel}`;
+}
+
+/**
+ * Generates SVG string and 1024x1024 PNG buffer using qrcode with Error Correction Q (FR-QR-03).
+ */
+export async function generateQrAssets(params: {
+  qrId: string;
+  targetUrl: string;
+}): Promise<{
+  svgString: string;
+  pngBuffer: Buffer;
+  pngUrl: string;
+  svgUrl: string;
+}> {
+  const svgString = await QRCode.toString(params.targetUrl, {
+    type: "svg",
+    errorCorrectionLevel: "Q",
+    margin: 4,
+    width: 1024,
+    color: {
+      dark: "#111827",
+      light: "#ffffff",
+    },
+  });
+
+  const pngBuffer = await QRCode.toBuffer(params.targetUrl, {
+    type: "png",
+    errorCorrectionLevel: "Q",
+    margin: 4,
+    width: 1024,
+    color: {
+      dark: "#111827",
+      light: "#ffffff",
+    },
+  });
+
+  const dir = ensureQrDir();
+  const svgFilename = `${params.qrId}.svg`;
+  const pngFilename = `${params.qrId}.png`;
+
+  fs.writeFileSync(path.join(dir, svgFilename), svgString, "utf-8");
+  fs.writeFileSync(path.join(dir, pngFilename), pngBuffer);
+
+  return {
+    svgString,
+    pngBuffer,
+    pngUrl: `/uploads/qr/${pngFilename}`,
+    svgUrl: `/uploads/qr/${svgFilename}`,
+  };
+}
+
+/**
+ * Generates a print-ready A4 or Table-Tent PDF containing the QR code (FR-QR-05).
+ */
+export async function generateQrPdf(params: {
+  items: Array<{
+    restaurantName: string;
+    menuName: string;
+    tableLabel?: string | null;
+    targetUrl: string;
+    pngBuffer: Buffer;
+  }>;
+  layout: "a4" | "tent";
+}): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  for (const item of params.items) {
+    // A4 = 595 x 842 pt, Table Tent = 420 x 595 pt (A5 portrait)
+    const width = params.layout === "a4" ? 595.28 : 420;
+    const height = params.layout === "a4" ? 841.89 : 595;
+    const page = pdfDoc.addPage([width, height]);
+
+    const qrImage = await pdfDoc.embedPng(item.pngBuffer);
+    const qrSize = params.layout === "a4" ? 280 : 210;
+
+    // Outer subtle card border
+    page.drawRectangle({
+      x: 36,
+      y: 36,
+      width: width - 72,
+      height: height - 72,
+      borderColor: rgb(0.9, 0.9, 0.9),
+      borderWidth: 1.5,
+      color: rgb(1, 1, 1),
+    });
+
+    // Top accent bar
+    page.drawRectangle({
+      x: 36,
+      y: height - 52,
+      width: width - 72,
+      height: 16,
+      color: rgb(0.92, 0.35, 0.05),
+    });
+
+    const titleText = item.restaurantName.slice(0, 42);
+    const titleSize = params.layout === "a4" ? 26 : 20;
+    const titleWidth = fontBold.widthOfTextAtSize(titleText, titleSize);
+    page.drawText(titleText, {
+      x: (width - titleWidth) / 2,
+      y: height - 110,
+      size: titleSize,
+      font: fontBold,
+      color: rgb(0.11, 0.1, 0.09),
+    });
+
+    const subtitle = item.tableLabel
+      ? `${item.menuName} · Table ${item.tableLabel}`
+      : item.menuName;
+    const subSize = 13;
+    const subWidth = fontRegular.widthOfTextAtSize(subtitle, subSize);
+    page.drawText(subtitle, {
+      x: (width - subWidth) / 2,
+      y: height - 136,
+      size: subSize,
+      font: fontRegular,
+      color: rgb(0.42, 0.4, 0.38),
+    });
+
+    // Quiet margin box behind QR
+    const qrX = (width - qrSize) / 2;
+    const qrY = (height - qrSize) / 2 - 10;
+    page.drawImage(qrImage, {
+      x: qrX,
+      y: qrY,
+      width: qrSize,
+      height: qrSize,
+    });
+
+    const scanCta = "SCAN FOR LIVE DIGITAL MENU";
+    const ctaSize = 15;
+    const ctaWidth = fontBold.widthOfTextAtSize(scanCta, ctaSize);
+    page.drawText(scanCta, {
+      x: (width - ctaWidth) / 2,
+      y: qrY - 38,
+      size: ctaSize,
+      font: fontBold,
+      color: rgb(0.92, 0.35, 0.05),
+    });
+
+    const helper = "Point your phone camera at the QR code · No app needed";
+    const helperSize = 10.5;
+    const helperWidth = fontRegular.widthOfTextAtSize(helper, helperSize);
+    page.drawText(helper, {
+      x: (width - helperWidth) / 2,
+      y: qrY - 60,
+      size: helperSize,
+      font: fontRegular,
+      color: rgb(0.45, 0.45, 0.45),
+    });
+
+    const urlDisplay = item.targetUrl.slice(0, 72);
+    const urlSize = 9;
+    const urlWidth = fontRegular.widthOfTextAtSize(urlDisplay, urlSize);
+    page.drawText(urlDisplay, {
+      x: (width - urlWidth) / 2,
+      y: 58,
+      size: urlSize,
+      font: fontRegular,
+      color: rgb(0.55, 0.55, 0.55),
+    });
+  }
+
+  return pdfDoc.save();
+}
+
+export async function generateBulkQrZip(
+  entries: Array<{ filename: string; pngBuffer: Buffer; svgString: string }>
+): Promise<Buffer> {
+  const zip = new JSZip();
+  for (const entry of entries) {
+    zip.file(`${entry.filename}.png`, entry.pngBuffer);
+    zip.file(`${entry.filename}.svg`, entry.svgString);
+  }
+  return zip.generateAsync({ type: "nodebuffer" });
+}

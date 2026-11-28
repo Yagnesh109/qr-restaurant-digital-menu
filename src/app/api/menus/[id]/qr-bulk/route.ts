@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDb } from "@/db";
+import { fail } from "@/lib/api-response";
+import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
+import {
+  buildAbsoluteQrTargetUrl,
+  generateBulkQrZip,
+  generateQrAssets,
+  generateQrPdf,
+  resolveQrBaseUrl,
+} from "@/lib/qr";
+import type { QRCodeRecord } from "@/types/menu";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const user = await getCurrentUser();
+  if (!user) return fail("Unauthorized", 401);
+  const { id } = await params;
+
+  const owned = assertMenuOwnership(id, user.id);
+  if (!owned) return fail("Menu not found.", 404);
+
+  const db = getDb();
+  const qrs = db
+    .prepare("SELECT * FROM qr_codes WHERE menu_id = ? ORDER BY created_at ASC")
+    .all(owned.menu.id) as unknown as QRCodeRecord[];
+
+  if (qrs.length === 0) {
+    return fail("No QR codes generated for this menu yet.", 404);
+  }
+
+  const format = req.nextUrl.searchParams.get("format") || "pdf";
+  const baseUrl = resolveQrBaseUrl(req.nextUrl.origin);
+
+  const generated = await Promise.all(
+    qrs.map(async (qr) => {
+      const targetUrl = buildAbsoluteQrTargetUrl(baseUrl, qr.url);
+      const assets = await generateQrAssets({ qrId: qr.id, targetUrl });
+      return { qr, targetUrl, assets };
+    })
+  );
+
+  if (format === "zip") {
+    const zipBuf = await generateBulkQrZip(
+      generated.map(({ qr, assets }) => ({
+        filename: qr.table_label
+          ? `${owned.restaurant.slug}-table-${qr.table_label}`
+          : `${owned.restaurant.slug}-main`,
+        pngBuffer: assets.pngBuffer,
+        svgString: assets.svgString,
+      }))
+    );
+    return new NextResponse(new Uint8Array(zipBuf), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${owned.restaurant.slug}-qr-codes.zip"`,
+      },
+    });
+  }
+
+  const pdfBytes = await generateQrPdf({
+    layout: "tent",
+    items: generated.map(({ qr, targetUrl, assets }) => ({
+      restaurantName: owned.restaurant.name,
+      menuName: owned.menu.name,
+      tableLabel: qr.table_label,
+      targetUrl,
+      pngBuffer: assets.pngBuffer,
+    })),
+  });
+
+  return new NextResponse(new Uint8Array(pdfBytes), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${owned.restaurant.slug}-all-tables.pdf"`,
+    },
+  });
+}

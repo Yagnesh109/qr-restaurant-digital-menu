@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { getCurrentUser } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export default async function HelpPage() {
   const user = await getCurrentUser();
   return (

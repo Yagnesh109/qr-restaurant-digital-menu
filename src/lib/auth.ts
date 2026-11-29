@@ -119,7 +119,6 @@ export async function clearAuthCookies(): Promise<void> {
 }
 
 export async function getCurrentUser(): Promise<UserRecord | null> {
-  await ensureSeeded();
   const cookieStore = await cookies();
   const access = cookieStore.get(ACCESS_COOKIE)?.value;
   let session = access ? await verifyToken(access) : null;
@@ -130,6 +129,7 @@ export async function getCurrentUser(): Promise<UserRecord | null> {
   }
 
   if (!session) return null;
+  await ensureSeeded();
   const db = getDb();
   const user = (await db
     .prepare("SELECT * FROM users WHERE id = ?")

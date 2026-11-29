@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
 
+pg.types.setTypeParser(20, (val) => parseInt(val, 10));
+
 export interface PreparedQuery {
   all<T = any>(...params: any[]): Promise<T[]>;
   get<T = any>(...params: any[]): Promise<T | undefined>;

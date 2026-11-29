@@ -45,10 +45,22 @@ export function PublicMenuRenderer({
   isPreview = false,
 }: PublicMenuRendererProps) {
   const { theme } = snapshot;
+  const availableLanguages = useMemo(
+    () =>
+      Array.isArray(snapshot.availableLanguages) &&
+      snapshot.availableLanguages.length > 0
+        ? snapshot.availableLanguages
+        : [snapshot.defaultLanguage || "en"],
+    [snapshot.availableLanguages, snapshot.defaultLanguage]
+  );
+  const categories = useMemo(
+    () => (Array.isArray(snapshot.categories) ? snapshot.categories : []),
+    [snapshot.categories]
+  );
   const [search, setSearch] = useState("");
   const [vegFilter, setVegFilter] = useState<"all" | "veg" | "nonveg">("all");
   const [activeCategoryId, setActiveCategoryId] = useState<string>(
-    snapshot.categories[0]?.id || ""
+    categories[0]?.id || ""
   );
   const [selectedLang, setSelectedLang] = useState<string>(
     snapshot.defaultLanguage || "en"
@@ -68,13 +80,13 @@ export function PublicMenuRenderer({
       const saved = window.localStorage.getItem(
         `menu_lang_${snapshot.restaurantId}`
       );
-      if (saved && snapshot.availableLanguages.includes(saved)) {
+      if (saved && availableLanguages.includes(saved)) {
         setSelectedLang(saved);
       }
     } catch {
       // ignore storage errors
     }
-  }, [isPreview, snapshot.restaurantId, snapshot.availableLanguages]);
+  }, [isPreview, snapshot.restaurantId, availableLanguages]);
 
   // FR-PM-08: Non-blocking anonymous scan event on live page load
   useEffect(() => {
@@ -133,9 +145,9 @@ export function PublicMenuRenderer({
 
   const filteredCategories = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return snapshot.categories
+    return categories
       .map((cat) => {
-        const items = cat.items.filter((item) => {
+        const items = (Array.isArray(cat.items) ? cat.items : []).filter((item) => {
           if (vegFilter === "veg" && !item.isVeg) return false;
           if (vegFilter === "nonveg" && item.isVeg) return false;
           if (!q) return true;
@@ -150,12 +162,12 @@ export function PublicMenuRenderer({
       })
       .filter((cat) => cat.items.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot.categories, search, vegFilter, selectedLang]);
+  }, [categories, search, vegFilter, selectedLang]);
 
   const featuredItems = useMemo(() => {
-    const all = snapshot.categories.flatMap((c) => c.items);
+    const all = categories.flatMap((c) => (Array.isArray(c.items) ? c.items : []));
     return all.filter((i) => i.isAvailable).slice(0, 3);
-  }, [snapshot.categories]);
+  }, [categories]);
 
   const isDark = theme.mode === "dark";
   const surfaceBg = isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.035)";
@@ -231,7 +243,7 @@ export function PublicMenuRenderer({
                 </div>
               </div>
 
-              {snapshot.availableLanguages.length > 1 && (
+              {availableLanguages.length > 1 && (
                 <div className="flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs backdrop-blur-sm" style={{ borderColor: borderCol }}>
                   <Globe className="h-3.5 w-3.5 opacity-75" />
                   <select
@@ -240,7 +252,7 @@ export function PublicMenuRenderer({
                     onChange={(e) => handleLangChange(e.target.value)}
                     className="bg-transparent font-medium outline-none"
                   >
-                    {snapshot.availableLanguages.map((lang) => (
+                    {availableLanguages.map((lang) => (
                       <option
                         key={lang}
                         value={lang}
@@ -566,7 +578,7 @@ export function PublicMenuRenderer({
         color: theme.textColor,
       }}
     >
-      {theme.sections
+      {(Array.isArray(theme.sections) ? theme.sections : [])
         .filter((s) => s.enabled)
         .map((s) => renderSection(s.id, s.type, s.title))}
 

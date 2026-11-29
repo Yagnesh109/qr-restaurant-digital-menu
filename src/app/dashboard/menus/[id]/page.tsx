@@ -209,7 +209,13 @@ function MenuBuilderContent() {
 
     let langs = [menu.language || "en"];
     try {
-      langs = JSON.parse(menu.available_languages) as string[];
+      const parsedLangs =
+        typeof menu.available_languages === "string"
+          ? (JSON.parse(menu.available_languages) as string[])
+          : (menu.available_languages as unknown as string[]);
+      if (Array.isArray(parsedLangs) && parsedLangs.length > 0) {
+        langs = parsedLangs;
+      }
     } catch {
       // ignore
     }

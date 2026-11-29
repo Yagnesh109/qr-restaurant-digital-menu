@@ -14,15 +14,15 @@ export async function GET() {
   const stats = await db
     .prepare(
       `SELECT
-        (SELECT COUNT(*) FROM restaurants WHERE status = 'pending' AND deleted_at IS NULL) as pendingCount,
-        (SELECT COUNT(*) FROM restaurants WHERE status = 'approved' AND deleted_at IS NULL) as activeCount,
-        (SELECT COUNT(*) FROM restaurants WHERE status = 'suspended' AND deleted_at IS NULL) as suspendedCount,
-        (SELECT COUNT(*) FROM restaurants WHERE status = 'changes_required' AND deleted_at IS NULL) as changesRequiredCount,
-        (SELECT COUNT(*) FROM menus WHERE status = 'published') as publishedMenusCount,
-        (SELECT COUNT(*) FROM menus) as totalMenusCount,
-        (SELECT COUNT(*) FROM qr_codes) as totalQrCodes,
-        (SELECT COUNT(*) FROM scan_events) as totalScans,
-        (SELECT COUNT(*) FROM abuse_reports WHERE status = 'open') as openAbuseReports`
+        (SELECT COUNT(*) FROM restaurants WHERE status = 'pending' AND deleted_at IS NULL) as "pendingCount",
+        (SELECT COUNT(*) FROM restaurants WHERE status = 'approved' AND deleted_at IS NULL) as "activeCount",
+        (SELECT COUNT(*) FROM restaurants WHERE status = 'suspended' AND deleted_at IS NULL) as "suspendedCount",
+        (SELECT COUNT(*) FROM restaurants WHERE status = 'changes_required' AND deleted_at IS NULL) as "changesRequiredCount",
+        (SELECT COUNT(*) FROM menus WHERE status = 'published') as "publishedMenusCount",
+        (SELECT COUNT(*) FROM menus) as "totalMenusCount",
+        (SELECT COUNT(*) FROM qr_codes) as "totalQrCodes",
+        (SELECT COUNT(*) FROM scan_events) as "totalScans",
+        (SELECT COUNT(*) FROM abuse_reports WHERE status = 'open') as "openAbuseReports"`
     )
     .get();
 

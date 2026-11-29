@@ -5,7 +5,7 @@ import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
-  ensureSeeded();
+  await ensureSeeded();
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return fail("Admin access required.", 403);
@@ -38,6 +38,6 @@ export async function GET(req: NextRequest) {
 
   sql += " ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END, r.created_at DESC";
 
-  const restaurants = db.prepare(sql).all(...params);
+  const restaurants = await db.prepare(sql).all(...params);
   return ok({ restaurants });
 }

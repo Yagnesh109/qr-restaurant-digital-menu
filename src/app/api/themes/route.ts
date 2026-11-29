@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     return fail("Invalid theme payload.", 400);
   }
 
-  const owned = assertMenuOwnership(parsed.data.menuId, user.id);
+  const owned = await assertMenuOwnership(parsed.data.menuId, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   const db = getDb();
@@ -33,9 +33,9 @@ export async function POST(req: NextRequest) {
   let templateId: string | null = null;
 
   if (parsed.data.templateId) {
-    const tpl = db
+    const tpl = (await db
       .prepare("SELECT * FROM templates WHERE id = ? AND is_active = 1")
-      .get(parsed.data.templateId) as TemplateRecord | undefined;
+      .get(parsed.data.templateId)) as TemplateRecord | undefined;
     if (!tpl) return fail("Template not found.", 404);
     nextSettings = parseThemeSettings(tpl.default_theme_settings);
     nextName = tpl.name;
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (owned.menu.theme_id) {
-    db.prepare(
+    await db.prepare(
       `UPDATE themes
        SET template_id = COALESCE(?, template_id), name = ?, settings = ?, updated_at = datetime('now')
        WHERE id = ? AND restaurant_id = ?`
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
   }
 
   const newThemeId = crypto.randomUUID();
-  db.prepare(
+  await db.prepare(
     "INSERT INTO themes (id, restaurant_id, template_id, name, settings) VALUES (?, ?, ?, ?, ?)"
   ).run(
     newThemeId,
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
     nextName,
     JSON.stringify(nextSettings)
   );
-  db.prepare("UPDATE menus SET theme_id = ? WHERE id = ?").run(
+  await db.prepare("UPDATE menus SET theme_id = ? WHERE id = ?").run(
     newThemeId,
     owned.menu.id
   );

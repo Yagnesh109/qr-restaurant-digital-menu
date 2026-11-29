@@ -22,11 +22,12 @@ import {
 } from "@/lib/validation";
 
 describe("QR Digital Menu Platform - PRD Verification", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.DATABASE_PATH = ":memory:";
+    delete process.env.DATABASE_URL;
     resetDbForTests();
     resetSeedFlagForTests();
-    ensureSeeded();
+    await ensureSeeded();
   });
 
   it("stores prices in smallest currency unit (paise) and formats accurately (FR-MB-05)", () => {
@@ -36,64 +37,64 @@ describe("QR Digital Menu Platform - PRD Verification", () => {
     expect(formatPrice(24950, "INR")).toContain("249.50");
   });
 
-  it("enforces strict cross-tenant isolation across restaurants, menus, categories, and items (Section 7.10)", () => {
+  it("enforces strict cross-tenant isolation across restaurants, menus, categories, and items (Section 7.10)", async () => {
     // Anita owns Spice Garden (rest-spice-garden); Rahul owns Royal Palms (rest-royal-palms)
     expect(
-      assertRestaurantOwnership("rest-spice-garden", "user-owner-anita")
+      await assertRestaurantOwnership("rest-spice-garden", "user-owner-anita")
     ).not.toBeNull();
     expect(
-      assertRestaurantOwnership("rest-spice-garden", "user-owner-rahul")
+      await assertRestaurantOwnership("rest-spice-garden", "user-owner-rahul")
     ).toBeNull();
 
     expect(
-      assertMenuOwnership("menu-spice-main", "user-owner-rahul")
+      await assertMenuOwnership("menu-spice-main", "user-owner-rahul")
     ).toBeNull();
     expect(
-      assertCategoryOwnership("cat-spice-starters", "user-owner-rahul")
+      await assertCategoryOwnership("cat-spice-starters", "user-owner-rahul")
     ).toBeNull();
     expect(
-      assertItemOwnership("item-paneer-tikka", "user-owner-rahul")
+      await assertItemOwnership("item-paneer-tikka", "user-owner-rahul")
     ).toBeNull();
   });
 
-  it("keeps Draft edits isolated from Published public snapshot until Publish (FR-MB-08)", () => {
+  it("keeps Draft edits isolated from Published public snapshot until Publish (FR-MB-08)", async () => {
     const db = getDb();
     // Edit draft item price without publishing
-    db.prepare("UPDATE items SET price = 99900 WHERE id = 'item-paneer-tikka'").run();
+    await db.prepare("UPDATE items SET price = 99900 WHERE id = 'item-paneer-tikka'").run();
 
-    const liveBefore = getPublicRestaurantData({ slug: "spice-garden" });
+    const liveBefore = await getPublicRestaurantData({ slug: "spice-garden" });
     expect(liveBefore.state).toBe("ok");
     if (liveBefore.state === "ok") {
       const paneer = liveBefore.activeMenu.categories[0].items.find(
-        (i) => i.id === "item-paneer-tikka"
+        (i: { id: string; price: number }) => i.id === "item-paneer-tikka"
       );
       expect(paneer?.price).toBe(24950); // still old published price
     }
 
     // Now publish
-    publishMenu("menu-spice-main");
-    const liveAfter = getPublicRestaurantData({ slug: "spice-garden" });
+    await publishMenu("menu-spice-main");
+    const liveAfter = await getPublicRestaurantData({ slug: "spice-garden" });
     expect(liveAfter.state).toBe("ok");
     if (liveAfter.state === "ok") {
       const paneer = liveAfter.activeMenu.categories[0].items.find(
-        (i) => i.id === "item-paneer-tikka"
+        (i: { id: string; price: number }) => i.id === "item-paneer-tikka"
       );
       expect(paneer?.price).toBe(99900);
     }
 
     // Unpublish shows friendly not_published state
-    unpublishMenu("menu-spice-main");
-    const unpublished = getPublicRestaurantData({ slug: "spice-garden" });
+    await unpublishMenu("menu-spice-main");
+    const unpublished = await getPublicRestaurantData({ slug: "spice-garden" });
     expect(unpublished.state).toBe("not_published");
   });
 
-  it("blocks public menu when restaurant is suspended or soft-deleted (BR-4, BR-7)", () => {
+  it("blocks public menu when restaurant is suspended or soft-deleted (BR-4, BR-7)", async () => {
     const db = getDb();
-    db.prepare(
+    await db.prepare(
       "UPDATE restaurants SET status = 'suspended' WHERE id = 'rest-spice-garden'"
     ).run();
     // Bypass cache by querying via shortCode not yet cached
-    const suspended = getPublicRestaurantData({ shortCode: "k3F9aZ" });
+    const suspended = await getPublicRestaurantData({ shortCode: "k3F9aZ" });
     expect(suspended.state).toBe("unavailable");
   });
 

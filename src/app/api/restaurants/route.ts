@@ -24,12 +24,12 @@ const createRestaurantSchema = z.object({
 });
 
 export async function GET() {
-  ensureSeeded();
+  await ensureSeeded();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
 
   const db = getDb();
-  const restaurants = db
+  const restaurants = await db
     .prepare(
       `SELECT r.*,
         (SELECT COUNT(*) FROM menus m WHERE m.restaurant_id = r.id) as menu_count,
@@ -45,7 +45,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  ensureSeeded();
+  await ensureSeeded();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
 
@@ -68,14 +68,14 @@ export async function POST(req: NextRequest) {
   let slug = baseSlug;
   let suffix = 2;
   while (
-    db.prepare("SELECT id FROM restaurants WHERE slug = ?").get(slug)
+    await db.prepare("SELECT id FROM restaurants WHERE slug = ?").get(slug)
   ) {
     slug = `${baseSlug}-${suffix++}`;
   }
 
   let shortCode = generateShortCode(6);
   while (
-    db.prepare("SELECT id FROM restaurants WHERE short_code = ?").get(shortCode)
+    await db.prepare("SELECT id FROM restaurants WHERE short_code = ?").get(shortCode)
   ) {
     shortCode = generateShortCode(6);
   }
@@ -84,11 +84,11 @@ export async function POST(req: NextRequest) {
   const logoUrl = sanitizeImageUrl(parsed.data.logo_url);
 
   // BR-1: After registration, restaurant status remains Pending
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO restaurants (
       id, owner_id, name, slug, short_code, slug_locked, logo_url,
       address, contact_phone, contact_email, currency, status
-    ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'pending')
+    ) VALUES (?, ?, ?, ?, ?, FALSE, ?, ?, ?, ?, ?, 'pending')
   `).run(
     restaurantId,
     user.id,
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     parsed.data.currency
   );
 
-  writeRestaurantStatusHistory({
+  await writeRestaurantStatusHistory({
     restaurantId,
     fromStatus: null,
     toStatus: "pending",
@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
   });
 
   // FR-NT-02: Application submitted receipt
-  queueNotification({
+  await queueNotification({
     userId: user.id,
     channel: "email",
     recipient: user.email,
@@ -119,9 +119,9 @@ export async function POST(req: NextRequest) {
     body: `Your restaurant "${parsed.data.name}" has been submitted for admin review. Public link will be /m/${slug}.`,
   });
 
-  const restaurant = db
+  const restaurant = (await db
     .prepare("SELECT * FROM restaurants WHERE id = ?")
-    .get(restaurantId) as unknown as RestaurantRecord;
+    .get(restaurantId)) as unknown as RestaurantRecord;
 
   return ok({ restaurant }, 201);
 }

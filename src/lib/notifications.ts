@@ -1,15 +1,15 @@
 import crypto from "node:crypto";
 import { getDb } from "@/db";
 
-export function queueNotification(params: {
+export async function queueNotification(params: {
   userId?: string | null;
   channel: "email" | "sms";
   recipient: string;
   subject: string;
   body: string;
-}): void {
+}): Promise<void> {
   const db = getDb();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO notifications (id, user_id, channel, recipient, subject, body, status)
     VALUES (?, ?, ?, ?, ?, ?, 'sent')
   `).run(

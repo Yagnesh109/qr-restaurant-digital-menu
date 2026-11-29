@@ -15,22 +15,22 @@ export async function GET(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   const db = getDb();
-  const menus = db
+  const menus = await db
     .prepare("SELECT * FROM menus WHERE restaurant_id = ? ORDER BY created_at DESC")
     .all(restaurant.id);
-  const history = db
+  const history = await db
     .prepare(
       "SELECT * FROM restaurant_status_history WHERE restaurant_id = ? ORDER BY created_at DESC"
     )
     .all(restaurant.id);
-  const qrCodes = db
+  const qrCodes = await db
     .prepare("SELECT * FROM qr_codes WHERE restaurant_id = ? ORDER BY created_at DESC")
     .all(restaurant.id);
-  const notifications = db
+  const notifications = await db
     .prepare(
       "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 10"
     )
@@ -56,7 +56,7 @@ export async function PATCH(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   if (restaurant.status === "suspended" || restaurant.status === "rejected") {
@@ -79,7 +79,7 @@ export async function PATCH(
     let candidate = base;
     let suffix = 2;
     while (
-      db
+      await db
         .prepare("SELECT id FROM restaurants WHERE slug = ? AND id != ?")
         .get(candidate, restaurant.id)
     ) {
@@ -93,7 +93,7 @@ export async function PATCH(
       ? sanitizeImageUrl(parsed.data.logo_url)
       : restaurant.logo_url;
 
-  db.prepare(`
+  await db.prepare(`
     UPDATE restaurants
     SET name = ?, slug = ?, logo_url = ?, address = ?, contact_phone = ?,
         contact_email = ?, currency = ?, updated_at = datetime('now')
@@ -112,7 +112,7 @@ export async function PATCH(
   menuCache.invalidateRestaurant(restaurant.slug, restaurant.short_code);
   menuCache.invalidateRestaurant(nextSlug, restaurant.short_code);
 
-  const updated = assertRestaurantOwnership(restaurant.id, user.id);
+  const updated = await assertRestaurantOwnership(restaurant.id, user.id);
   return ok({ restaurant: updated });
 }
 
@@ -124,16 +124,16 @@ export async function DELETE(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   // BR-7 & FR-RP-07: Soft delete so printed QR codes show friendly unavailable page
   const db = getDb();
-  db.prepare(
+  await db.prepare(
     "UPDATE restaurants SET deleted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
   ).run(restaurant.id);
 
-  writeRestaurantStatusHistory({
+  await writeRestaurantStatusHistory({
     restaurantId: restaurant.id,
     fromStatus: restaurant.status,
     toStatus: "deleted",
@@ -141,7 +141,7 @@ export async function DELETE(
     reason: "Soft deleted by owner",
   });
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: user.id,
     actorEmail: user.email,
     action: "restaurant.soft_deleted",

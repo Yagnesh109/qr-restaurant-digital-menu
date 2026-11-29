@@ -4,6 +4,11 @@ import path from "node:path";
 import QRCode from "qrcode";
 import JSZip from "jszip";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import {
+  getLocalUploadRoot,
+  isCloudinaryConfigured,
+  uploadBufferToCloudinary,
+} from "@/lib/cloudinary";
 
 function findLanIpv4Address(): string | null {
   const ifaces = os.networkInterfaces();
@@ -69,7 +74,7 @@ export function resolveQrBaseUrl(requestOrigin?: string): string {
 }
 
 function ensureQrDir(): string {
-  const dir = path.join(process.cwd(), "public", "uploads", "qr");
+  const dir = path.join(getLocalUploadRoot(), "qr");
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -88,7 +93,41 @@ export function buildAbsoluteQrTargetUrl(
 }
 
 /**
- * Generates SVG string and 1024x1024 PNG buffer using qrcode with Error Correction Q (FR-QR-03).
+ * Generates in-memory SVG string and 1024x1024 PNG buffer with Error Correction Q (FR-QR-03).
+ */
+export async function renderQrBuffers(targetUrl: string): Promise<{
+  svgString: string;
+  pngBuffer: Buffer;
+}> {
+  const [svgString, pngBuffer] = await Promise.all([
+    QRCode.toString(targetUrl, {
+      type: "svg",
+      errorCorrectionLevel: "Q",
+      margin: 4,
+      width: 1024,
+      color: {
+        dark: "#111827",
+        light: "#ffffff",
+      },
+    }),
+    QRCode.toBuffer(targetUrl, {
+      type: "png",
+      errorCorrectionLevel: "Q",
+      margin: 4,
+      width: 1024,
+      color: {
+        dark: "#111827",
+        light: "#ffffff",
+      },
+    }),
+  ]);
+
+  return { svgString, pngBuffer };
+}
+
+/**
+ * Generates SVG string and 1024x1024 PNG buffer using qrcode with Error Correction Q (FR-QR-03),
+ * and persists them to Cloudinary (when configured) or local uploads/qr fallback.
  */
 export async function generateQrAssets(params: {
   qrId: string;
@@ -99,27 +138,35 @@ export async function generateQrAssets(params: {
   pngUrl: string;
   svgUrl: string;
 }> {
-  const svgString = await QRCode.toString(params.targetUrl, {
-    type: "svg",
-    errorCorrectionLevel: "Q",
-    margin: 4,
-    width: 1024,
-    color: {
-      dark: "#111827",
-      light: "#ffffff",
-    },
-  });
+  const { svgString, pngBuffer } = await renderQrBuffers(params.targetUrl);
 
-  const pngBuffer = await QRCode.toBuffer(params.targetUrl, {
-    type: "png",
-    errorCorrectionLevel: "Q",
-    margin: 4,
-    width: 1024,
-    color: {
-      dark: "#111827",
-      light: "#ffffff",
-    },
-  });
+  if (isCloudinaryConfigured()) {
+    const [pngRes, svgRes] = await Promise.all([
+      uploadBufferToCloudinary({
+        buffer: pngBuffer,
+        subfolder: "qr",
+        publicId: `${params.qrId}-png`,
+        resourceType: "image",
+        format: "png",
+        overwrite: true,
+      }),
+      uploadBufferToCloudinary({
+        buffer: Buffer.from(svgString, "utf-8"),
+        subfolder: "qr",
+        publicId: `${params.qrId}-svg`,
+        resourceType: "image",
+        format: "svg",
+        overwrite: true,
+      }),
+    ]);
+
+    return {
+      svgString,
+      pngBuffer,
+      pngUrl: pngRes.secure_url,
+      svgUrl: svgRes.secure_url,
+    };
+  }
 
   const dir = ensureQrDir();
   const svgFilename = `${params.qrId}.svg`;

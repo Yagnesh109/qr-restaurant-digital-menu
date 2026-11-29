@@ -24,7 +24,7 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   // BR-3 & FR-QR-01: QR enabled ONLY when restaurant is Active AND menu is Published
@@ -59,16 +59,16 @@ export async function POST(
 
   for (const label of labels) {
     const existing = label
-      ? (db
+      ? ((await db
           .prepare(
             "SELECT * FROM qr_codes WHERE menu_id = ? AND table_label = ?"
           )
-          .get(owned.menu.id, label) as QRCodeRecord | undefined)
-      : (db
+          .get(owned.menu.id, label)) as QRCodeRecord | undefined)
+      : ((await db
           .prepare(
             "SELECT * FROM qr_codes WHERE menu_id = ? AND table_label IS NULL"
           )
-          .get(owned.menu.id) as QRCodeRecord | undefined);
+          .get(owned.menu.id)) as QRCodeRecord | undefined);
 
     // FR-QR-07: Regenerating never changes QR URL
     const relativePath = existing
@@ -84,7 +84,7 @@ export async function POST(
     const assets = await generateQrAssets({ qrId, targetUrl });
 
     if (existing) {
-      db.prepare("UPDATE qr_codes SET png_url = ?, svg_url = ? WHERE id = ?").run(
+      await db.prepare("UPDATE qr_codes SET png_url = ?, svg_url = ? WHERE id = ?").run(
         assets.pngUrl,
         assets.svgUrl,
         existing.id
@@ -95,7 +95,7 @@ export async function POST(
         svg_url: assets.svgUrl,
       });
     } else {
-      db.prepare(`
+      await db.prepare(`
         INSERT INTO qr_codes (id, restaurant_id, menu_id, table_label, short_code, url, png_url, svg_url)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
@@ -108,16 +108,16 @@ export async function POST(
         assets.pngUrl,
         assets.svgUrl
       );
-      const row = db
+      const row = (await db
         .prepare("SELECT * FROM qr_codes WHERE id = ?")
-        .get(qrId) as unknown as QRCodeRecord;
+        .get(qrId)) as unknown as QRCodeRecord;
       createdOrExisting.push(row);
     }
   }
 
   // FR-RP-08: Lock slug after first QR generation
   if (!owned.restaurant.slug_locked) {
-    db.prepare("UPDATE restaurants SET slug_locked = 1 WHERE id = ?").run(
+    await db.prepare("UPDATE restaurants SET slug_locked = TRUE WHERE id = ?").run(
       owned.restaurant.id
     );
   }

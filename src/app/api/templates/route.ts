@@ -5,11 +5,11 @@ import { parseThemeSettings } from "@/lib/theme";
 import type { TemplateRecord } from "@/types/menu";
 
 export async function GET() {
-  ensureSeeded();
+  await ensureSeeded();
   const db = getDb();
-  const rows = db
+  const rows = (await db
     .prepare("SELECT * FROM templates WHERE is_active = 1 ORDER BY created_at ASC")
-    .all() as unknown as TemplateRecord[];
+    .all()) as unknown as TemplateRecord[];
 
   const templates = rows.map((t) => ({
     ...t,

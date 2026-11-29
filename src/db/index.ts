@@ -1,11 +1,52 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import pg from "pg";
 
-let dbInstance: DatabaseSync | null = null;
-let currentDbPath: string | null = null;
+export interface PreparedQuery {
+  all<T = any>(...params: any[]): Promise<T[]>;
+  get<T = any>(...params: any[]): Promise<T | undefined>;
+  run(...params: any[]): Promise<{ changes: number }>;
+}
 
-const SCHEMA_SQL = `
+export interface AppDb {
+  isPostgres: boolean;
+  query<T = any>(sql: string, params?: any[]): Promise<T[]>;
+  prepare(sql: string): PreparedQuery;
+  exec(sql: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+let dbInstance: AppDb | null = null;
+let currentDbTarget: string | null = null;
+let pgPoolInstance: pg.Pool | null = null;
+
+export function normalizePostgresSql(sql: string): string {
+  let paramIdx = 1;
+  let normalized = sql.replace(/\?/g, () => `$${paramIdx++}`);
+
+  // SQLite to PostgreSQL date/time conversions
+  normalized = normalized.replace(/datetime\('now'\)/gi, "NOW()");
+  normalized = normalized.replace(
+    /datetime\('now',\s*(\$\d+)\)/gi,
+    "NOW() + ($1)::interval"
+  );
+  normalized = normalized.replace(
+    /substr\(scanned_at,\s*1,\s*10\)/gi,
+    "TO_CHAR(scanned_at, 'YYYY-MM-DD')"
+  );
+  normalized = normalized.replace(
+    /strftime\('%H',\s*scanned_at\)/gi,
+    "TO_CHAR(scanned_at, 'HH24')"
+  );
+  // Boolean literals in SQL
+  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available)\s*=\s*1\b/gi, "$1 = TRUE");
+  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available)\s*=\s*0\b/gi, "$1 = FALSE");
+
+  return normalized;
+}
+
+const SQLITE_SCHEMA = `
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
 
@@ -200,32 +241,134 @@ CREATE INDEX IF NOT EXISTS idx_scan_events_qr ON scan_events(qr_code_id, scanned
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
 `;
 
-export function getDb(): DatabaseSync {
-  const configuredPath =
-    process.env.DATABASE_PATH || path.join(process.cwd(), "data", "qrmenu.db");
+export function getDb(): AppDb {
+  const configured = (
+    process.env.DATABASE_URL ||
+    process.env.DATABASE_PATH ||
+    path.join(process.cwd(), "data", "qrmenu.db")
+  ).trim();
 
-  if (dbInstance && currentDbPath === configuredPath) {
+  if (dbInstance && currentDbTarget === configured) {
     return dbInstance;
   }
 
-  if (configuredPath !== ":memory:") {
-    const dir = path.dirname(configuredPath);
+  const lower = configured.toLowerCase();
+  const isPostgres =
+    lower.startsWith("postgres://") || lower.startsWith("postgresql://");
+
+  if (isPostgres) {
+    if (!pgPoolInstance) {
+      pgPoolInstance = new pg.Pool({
+        connectionString: configured,
+        ssl: { rejectUnauthorized: false },
+        max: process.env.VERCEL ? 5 : 10,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+      });
+    }
+
+    const pool = pgPoolInstance;
+    const pgDb: AppDb = {
+      isPostgres: true,
+      async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
+        const pgSql = normalizePostgresSql(sql);
+        const res = await pool.query(pgSql, params);
+        return res.rows as T[];
+      },
+      prepare(sql: string): PreparedQuery {
+        const pgSql = normalizePostgresSql(sql);
+        return {
+          async all<T = any>(...params: any[]): Promise<T[]> {
+            const res = await pool.query(pgSql, params);
+            return res.rows as T[];
+          },
+          async get<T = any>(...params: any[]): Promise<T | undefined> {
+            const res = await pool.query(pgSql, params);
+            return res.rows[0] as T | undefined;
+          },
+          async run(...params: any[]): Promise<{ changes: number }> {
+            const res = await pool.query(pgSql, params);
+            return { changes: res.rowCount ?? 0 };
+          },
+        };
+      },
+      async exec(sql: string): Promise<void> {
+        await pool.query(sql);
+      },
+      async close(): Promise<void> {
+        await pool.end();
+      },
+    };
+
+    dbInstance = pgDb;
+    currentDbTarget = configured;
+    return pgDb;
+  }
+
+  // SQLite Fallback
+  if (configured !== ":memory:") {
+    const dir = path.dirname(configured);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
   }
 
-  const db = new DatabaseSync(configuredPath);
-  db.exec(SCHEMA_SQL);
-  dbInstance = db;
-  currentDbPath = configuredPath;
-  return db;
+  const sqliteBuiltin = (
+    process as unknown as {
+      getBuiltinModule?: (id: string) => typeof import("node:sqlite") | undefined;
+    }
+  ).getBuiltinModule?.("node:sqlite");
+  if (!sqliteBuiltin) {
+    throw new Error(
+      "SQLite fallback requires Node.js with node:sqlite support, or set DATABASE_URL to a PostgreSQL connection string."
+    );
+  }
+  const { DatabaseSync } = sqliteBuiltin;
+  const sqliteSync = new DatabaseSync(configured);
+  sqliteSync.exec(SQLITE_SCHEMA);
+
+  const sqliteDb: AppDb = {
+    isPostgres: false,
+    async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
+      const stmt = sqliteSync.prepare(sql);
+      return stmt.all(...params) as T[];
+    },
+    prepare(sql: string): PreparedQuery {
+      const stmt = sqliteSync.prepare(sql);
+      return {
+        async all<T = any>(...params: any[]): Promise<T[]> {
+          return stmt.all(...params) as T[];
+        },
+        async get<T = any>(...params: any[]): Promise<T | undefined> {
+          return stmt.get(...params) as T | undefined;
+        },
+        async run(...params: any[]): Promise<{ changes: number }> {
+          const res = stmt.run(...params);
+          return { changes: Number(res.changes) };
+        },
+      };
+    },
+    async exec(sql: string): Promise<void> {
+      sqliteSync.exec(sql);
+    },
+    async close(): Promise<void> {
+      sqliteSync.close();
+    },
+  };
+
+  dbInstance = sqliteDb;
+  currentDbTarget = configured;
+  return sqliteDb;
 }
 
 export function resetDbForTests(): void {
   if (dbInstance) {
-    dbInstance.close();
+    dbInstance.close().catch(() => {});
   }
   dbInstance = null;
-  currentDbPath = null;
+  currentDbTarget = null;
+  if (pgPoolInstance) {
+    pgPoolInstance.end().catch(() => {});
+    pgPoolInstance = null;
+  }
 }

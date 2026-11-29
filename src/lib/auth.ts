@@ -64,7 +64,9 @@ export async function signRefreshToken(payload: SessionPayload): Promise<string>
 export async function verifyToken(token: string): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getJwtSecret());
-    if (!payload.sub || !payload.role || !payload.email) return null;
+    if (!payload.sub || !payload.email || !payload.role) {
+      return null;
+    }
     return {
       sub: String(payload.sub),
       email: String(payload.email),
@@ -117,7 +119,7 @@ export async function clearAuthCookies(): Promise<void> {
 }
 
 export async function getCurrentUser(): Promise<UserRecord | null> {
-  ensureSeeded();
+  await ensureSeeded();
   const cookieStore = await cookies();
   const access = cookieStore.get(ACCESS_COOKIE)?.value;
   let session = access ? await verifyToken(access) : null;
@@ -129,9 +131,9 @@ export async function getCurrentUser(): Promise<UserRecord | null> {
 
   if (!session) return null;
   const db = getDb();
-  const user = db
+  const user = (await db
     .prepare("SELECT * FROM users WHERE id = ?")
-    .get(session.sub) as UserRecord | undefined;
+    .get(session.sub)) as UserRecord | undefined;
 
   return user ?? null;
 }
@@ -149,26 +151,26 @@ export function isUserLockedOut(user: UserRecord): boolean {
   return new Date(user.lockout_until).getTime() > Date.now();
 }
 
-export function recordFailedLogin(userId: string, currentAttempts: number): void {
+export async function recordFailedLogin(userId: string, currentAttempts: number): Promise<void> {
   const db = getDb();
   const nextAttempts = currentAttempts + 1;
   if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
     const lockoutUntil = new Date(
       Date.now() + LOCKOUT_MINUTES * 60 * 1000
     ).toISOString();
-    db.prepare(
+    await db.prepare(
       "UPDATE users SET failed_login_attempts = ?, lockout_until = ?, updated_at = datetime('now') WHERE id = ?"
     ).run(nextAttempts, lockoutUntil, userId);
   } else {
-    db.prepare(
+    await db.prepare(
       "UPDATE users SET failed_login_attempts = ?, updated_at = datetime('now') WHERE id = ?"
     ).run(nextAttempts, userId);
   }
 }
 
-export function resetLoginAttempts(userId: string): void {
+export async function resetLoginAttempts(userId: string): Promise<void> {
   const db = getDb();
-  db.prepare(
+  await db.prepare(
     "UPDATE users SET failed_login_attempts = 0, lockout_until = NULL, updated_at = datetime('now') WHERE id = ?"
   ).run(userId);
 }
@@ -177,80 +179,80 @@ export function resetLoginAttempts(userId: string): void {
  * Central Tenant-Isolation Guards (FR-F-04, Section 11, Section 7.10).
  * Every restaurant-owned query filters by the authenticated owner's user id.
  */
-export function assertRestaurantOwnership(
+export async function assertRestaurantOwnership(
   restaurantId: string,
   ownerId: string
-): RestaurantRecord | null {
+): Promise<RestaurantRecord | null> {
   const db = getDb();
-  const row = db
+  const row = (await db
     .prepare(
       "SELECT * FROM restaurants WHERE id = ? AND owner_id = ? AND deleted_at IS NULL"
     )
-    .get(restaurantId, ownerId) as RestaurantRecord | undefined;
+    .get(restaurantId, ownerId)) as RestaurantRecord | undefined;
   return row ?? null;
 }
 
-export function assertMenuOwnership(
+export async function assertMenuOwnership(
   menuId: string,
   ownerId: string
-): { menu: MenuRecord; restaurant: RestaurantRecord } | null {
+): Promise<{ menu: MenuRecord; restaurant: RestaurantRecord } | null> {
   const db = getDb();
-  const menu = db
+  const menu = (await db
     .prepare("SELECT * FROM menus WHERE id = ?")
-    .get(menuId) as MenuRecord | undefined;
+    .get(menuId)) as MenuRecord | undefined;
   if (!menu) return null;
 
-  const restaurant = assertRestaurantOwnership(menu.restaurant_id, ownerId);
+  const restaurant = await assertRestaurantOwnership(menu.restaurant_id, ownerId);
   if (!restaurant) return null;
   return { menu, restaurant };
 }
 
-export function assertCategoryOwnership(
+export async function assertCategoryOwnership(
   categoryId: string,
   ownerId: string
-): { category: CategoryRecord; menu: MenuRecord; restaurant: RestaurantRecord } | null {
+): Promise<{ category: CategoryRecord; menu: MenuRecord; restaurant: RestaurantRecord } | null> {
   const db = getDb();
-  const category = db
+  const category = (await db
     .prepare("SELECT * FROM categories WHERE id = ?")
-    .get(categoryId) as CategoryRecord | undefined;
+    .get(categoryId)) as CategoryRecord | undefined;
   if (!category) return null;
 
-  const owned = assertMenuOwnership(category.menu_id, ownerId);
+  const owned = await assertMenuOwnership(category.menu_id, ownerId);
   if (!owned) return null;
   return { category, ...owned };
 }
 
-export function assertItemOwnership(
+export async function assertItemOwnership(
   itemId: string,
   ownerId: string
-): {
+): Promise<{
   item: ItemRecord;
   category: CategoryRecord;
   menu: MenuRecord;
   restaurant: RestaurantRecord;
-} | null {
+} | null> {
   const db = getDb();
-  const item = db
+  const item = (await db
     .prepare("SELECT * FROM items WHERE id = ?")
-    .get(itemId) as ItemRecord | undefined;
+    .get(itemId)) as ItemRecord | undefined;
   if (!item) return null;
 
-  const owned = assertCategoryOwnership(item.category_id, ownerId);
+  const owned = await assertCategoryOwnership(item.category_id, ownerId);
   if (!owned) return null;
   return { item, ...owned };
 }
 
-export function assertQrOwnership(
+export async function assertQrOwnership(
   qrId: string,
   ownerId: string
-): { qr: QRCodeRecord; restaurant: RestaurantRecord } | null {
+): Promise<{ qr: QRCodeRecord; restaurant: RestaurantRecord } | null> {
   const db = getDb();
-  const qr = db
+  const qr = (await db
     .prepare("SELECT * FROM qr_codes WHERE id = ?")
-    .get(qrId) as QRCodeRecord | undefined;
+    .get(qrId)) as QRCodeRecord | undefined;
   if (!qr) return null;
 
-  const restaurant = assertRestaurantOwnership(qr.restaurant_id, ownerId);
+  const restaurant = await assertRestaurantOwnership(qr.restaurant_id, ownerId);
   if (!restaurant) return null;
   return { qr, restaurant };
 }

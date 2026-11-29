@@ -10,16 +10,16 @@ import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme";
 import type { TemplateRecord } from "@/types/menu";
 
 export async function GET() {
-  ensureSeeded();
+  await ensureSeeded();
   const admin = await getCurrentUser();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
 
   const db = getDb();
-  const rows = db
+  const rows = (await db
     .prepare("SELECT * FROM templates ORDER BY created_at ASC")
-    .all() as unknown as TemplateRecord[];
+    .all()) as unknown as TemplateRecord[];
 
   return ok({
     templates: rows.map((t) => ({
@@ -55,9 +55,9 @@ export async function POST(req: NextRequest) {
     ...(parsed.data.default_theme_settings || {}),
   };
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO templates (id, name, category_tag, description, default_theme_settings, is_active)
-     VALUES (?, ?, ?, ?, ?, 1)`
+     VALUES (?, ?, ?, ?, ?, TRUE)`
   ).run(
     id,
     parsed.data.name,
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
     JSON.stringify(settings)
   );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: admin.id,
     actorEmail: admin.email,
     action: "template.created",
@@ -98,25 +98,23 @@ export async function PATCH(req: NextRequest) {
   }
 
   const db = getDb();
-  const tpl = db
+  const tpl = (await db
     .prepare("SELECT * FROM templates WHERE id = ?")
-    .get(parsed.data.id) as TemplateRecord | undefined;
+    .get(parsed.data.id)) as TemplateRecord | undefined;
   if (!tpl) return fail("Template not found.", 404);
 
-  db.prepare(
+  const nextActive = parsed.data.is_active !== undefined ? Boolean(parsed.data.is_active) : Boolean(tpl.is_active);
+
+  await db.prepare(
     "UPDATE templates SET is_active = ?, name = ?, description = ? WHERE id = ?"
   ).run(
-    parsed.data.is_active !== undefined
-      ? parsed.data.is_active
-        ? 1
-        : 0
-      : tpl.is_active,
+    nextActive,
     parsed.data.name ?? tpl.name,
     parsed.data.description ?? tpl.description,
     tpl.id
   );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: admin.id,
     actorEmail: admin.email,
     action: "template.updated",

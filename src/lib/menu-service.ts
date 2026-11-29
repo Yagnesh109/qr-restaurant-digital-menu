@@ -13,39 +13,39 @@ import type {
   ThemeRecord,
 } from "@/types/menu";
 
-export function buildMenuSnapshot(menuId: string): PublishedMenuSnapshot | null {
+export async function buildMenuSnapshot(menuId: string): Promise<PublishedMenuSnapshot | null> {
   const db = getDb();
-  const menu = db
+  const menu = (await db
     .prepare("SELECT * FROM menus WHERE id = ?")
-    .get(menuId) as MenuRecord | undefined;
+    .get(menuId)) as MenuRecord | undefined;
   if (!menu) return null;
 
-  const restaurant = db
+  const restaurant = (await db
     .prepare("SELECT * FROM restaurants WHERE id = ? AND deleted_at IS NULL")
-    .get(menu.restaurant_id) as RestaurantRecord | undefined;
+    .get(menu.restaurant_id)) as RestaurantRecord | undefined;
   if (!restaurant) return null;
 
   let themeRaw: string | null = null;
   if (menu.theme_id) {
-    const theme = db
+    const theme = (await db
       .prepare("SELECT * FROM themes WHERE id = ?")
-      .get(menu.theme_id) as ThemeRecord | undefined;
+      .get(menu.theme_id)) as ThemeRecord | undefined;
     themeRaw = theme?.settings ?? null;
   }
 
-  const categories = db
+  const categories = (await db
     .prepare("SELECT * FROM categories WHERE menu_id = ? ORDER BY sort_order ASC, created_at ASC")
-    .all(menuId) as unknown as CategoryRecord[];
+    .all(menuId)) as unknown as CategoryRecord[];
 
   const itemsByCat = new Map<string, ItemRecord[]>();
-  const allItems = db
+  const allItems = (await db
     .prepare(
       `SELECT i.* FROM items i
        INNER JOIN categories c ON c.id = i.category_id
        WHERE c.menu_id = ?
        ORDER BY i.sort_order ASC, i.created_at ASC`
     )
-    .all(menuId) as unknown as ItemRecord[];
+    .all(menuId)) as unknown as ItemRecord[];
 
   for (const item of allItems) {
     const list = itemsByCat.get(item.category_id) || [];
@@ -53,9 +53,9 @@ export function buildMenuSnapshot(menuId: string): PublishedMenuSnapshot | null 
     itemsByCat.set(item.category_id, list);
   }
 
-  const translationRows = db
+  const translationRows = (await db
     .prepare("SELECT * FROM menu_translations WHERE menu_id = ?")
-    .all(menuId) as unknown as Array<{
+    .all(menuId)) as unknown as Array<{
     language: string;
     entity_type: "category" | "item";
     entity_id: string;
@@ -82,7 +82,10 @@ export function buildMenuSnapshot(menuId: string): PublishedMenuSnapshot | null 
 
   let availableLanguages: string[] = [menu.language || "en"];
   try {
-    const parsed = JSON.parse(menu.available_languages) as string[];
+    const parsed =
+      typeof menu.available_languages === "string"
+        ? (JSON.parse(menu.available_languages) as string[])
+        : (menu.available_languages as string[]);
     if (Array.isArray(parsed) && parsed.length > 0) {
       availableLanguages = parsed;
     }
@@ -124,12 +127,12 @@ export function buildMenuSnapshot(menuId: string): PublishedMenuSnapshot | null 
   };
 }
 
-export function publishMenu(menuId: string): PublishedMenuSnapshot | null {
+export async function publishMenu(menuId: string): Promise<PublishedMenuSnapshot | null> {
   const db = getDb();
-  const snapshot = buildMenuSnapshot(menuId);
+  const snapshot = await buildMenuSnapshot(menuId);
   if (!snapshot) return null;
 
-  db.prepare(
+  await db.prepare(
     `UPDATE menus
      SET status = 'published',
          published_snapshot = ?,
@@ -142,18 +145,18 @@ export function publishMenu(menuId: string): PublishedMenuSnapshot | null {
   return snapshot;
 }
 
-export function unpublishMenu(menuId: string): void {
+export async function unpublishMenu(menuId: string): Promise<void> {
   const db = getDb();
-  const row = db
+  const row = (await db
     .prepare(
       `SELECT r.slug, r.short_code
        FROM menus m
        INNER JOIN restaurants r ON r.id = m.restaurant_id
        WHERE m.id = ?`
     )
-    .get(menuId) as { slug: string; short_code: string } | undefined;
+    .get(menuId)) as { slug: string; short_code: string } | undefined;
 
-  db.prepare(
+  await db.prepare(
     `UPDATE menus
      SET status = 'draft',
          updated_at = datetime('now')
@@ -188,10 +191,10 @@ export type PublicLookupResult =
 /**
  * Cache-first lookup for /m/<slug> and /q/<code> (FR-PM-01, FR-PM-04, FR-PM-07, BR-4).
  */
-export function getPublicRestaurantData(
+export async function getPublicRestaurantData(
   identifier: { slug?: string; shortCode?: string; menuId?: string }
-): PublicLookupResult {
-  ensureSeeded();
+): Promise<PublicLookupResult> {
+  await ensureSeeded();
   const cacheKey = identifier.slug
     ? `public:slug:${identifier.slug}:${identifier.menuId || "default"}`
     : `public:code:${identifier.shortCode}:${identifier.menuId || "default"}`;
@@ -201,12 +204,12 @@ export function getPublicRestaurantData(
 
   const db = getDb();
   const restaurant = identifier.slug
-    ? (db
+    ? ((await db
         .prepare("SELECT * FROM restaurants WHERE slug = ?")
-        .get(identifier.slug) as RestaurantRecord | undefined)
-    : (db
+        .get(identifier.slug)) as RestaurantRecord | undefined)
+    : ((await db
         .prepare("SELECT * FROM restaurants WHERE short_code = ?")
-        .get(identifier.shortCode ?? "") as RestaurantRecord | undefined);
+        .get(identifier.shortCode ?? "")) as RestaurantRecord | undefined);
 
   if (!restaurant) {
     return { state: "not_found" };
@@ -242,13 +245,13 @@ export function getPublicRestaurantData(
     return res;
   }
 
-  const publishedRows = db
+  const publishedRows = (await db
     .prepare(
       `SELECT * FROM menus
        WHERE restaurant_id = ? AND status = 'published' AND published_snapshot IS NOT NULL
        ORDER BY published_at DESC`
     )
-    .all(restaurant.id) as unknown as MenuRecord[];
+    .all(restaurant.id)) as unknown as MenuRecord[];
 
   if (publishedRows.length === 0) {
     const res: PublicLookupResult = {
@@ -263,7 +266,11 @@ export function getPublicRestaurantData(
   for (const row of publishedRows) {
     if (!row.published_snapshot) continue;
     try {
-      snapshots.push(JSON.parse(row.published_snapshot) as PublishedMenuSnapshot);
+      const snap =
+        typeof row.published_snapshot === "string"
+          ? (JSON.parse(row.published_snapshot) as PublishedMenuSnapshot)
+          : (row.published_snapshot as PublishedMenuSnapshot);
+      snapshots.push(snap);
     } catch {
       // skip corrupted snapshot
     }

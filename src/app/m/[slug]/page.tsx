@@ -13,7 +13,7 @@ export default async function PublicSlugMenuPage({
   const { slug } = await params;
   const query = await searchParams;
 
-  const result = getPublicRestaurantData({
+  const result = await getPublicRestaurantData({
     slug,
     menuId: query.menu,
   });

@@ -4,8 +4,8 @@ import { fail } from "@/lib/api-response";
 import { assertQrOwnership, getCurrentUser } from "@/lib/auth";
 import {
   buildAbsoluteQrTargetUrl,
-  generateQrAssets,
   generateQrPdf,
+  renderQrBuffers,
   resolveQrBaseUrl,
 } from "@/lib/qr";
 import type { MenuRecord } from "@/types/menu";
@@ -18,18 +18,18 @@ export async function GET(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertQrOwnership(id, user.id);
+  const owned = await assertQrOwnership(id, user.id);
   if (!owned) return fail("QR code not found.", 404);
 
   const format = req.nextUrl.searchParams.get("format") || "png";
   const db = getDb();
-  const menu = db
+  const menu = (await db
     .prepare("SELECT * FROM menus WHERE id = ?")
-    .get(owned.qr.menu_id) as MenuRecord | undefined;
+    .get(owned.qr.menu_id)) as MenuRecord | undefined;
 
   const baseUrl = resolveQrBaseUrl(req.nextUrl.origin);
   const targetUrl = buildAbsoluteQrTargetUrl(baseUrl, owned.qr.url);
-  const assets = await generateQrAssets({ qrId: owned.qr.id, targetUrl });
+  const assets = await renderQrBuffers(targetUrl);
 
   const fileSuffix = owned.qr.table_label
     ? `${owned.restaurant.slug}-${owned.qr.table_label}`

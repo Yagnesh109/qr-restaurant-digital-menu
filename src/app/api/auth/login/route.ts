@@ -20,7 +20,7 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
+    await ensureSeeded();
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -29,9 +29,9 @@ export async function POST(req: NextRequest) {
 
     const { email, password, portal } = parsed.data;
     const db = getDb();
-    const user = db
+    const user = (await db
       .prepare("SELECT * FROM users WHERE email = ?")
-      .get(email) as UserRecord | undefined;
+      .get(email)) as UserRecord | undefined;
 
     if (!user) {
       return fail("Invalid email or password.", 401);
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!verifyPassword(password, user.password_hash)) {
-      recordFailedLogin(user.id, user.failed_login_attempts);
+      await recordFailedLogin(user.id, user.failed_login_attempts);
       return fail("Invalid email or password.", 401);
     }
 
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       return fail("Access denied. Platform admin credentials required.", 403);
     }
 
-    resetLoginAttempts(user.id);
+    await resetLoginAttempts(user.id);
     await setAuthCookies({
       id: user.id,
       email: user.email,

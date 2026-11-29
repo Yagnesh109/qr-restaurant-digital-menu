@@ -5,6 +5,11 @@ import { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  getLocalUploadRoot,
+  isCloudinaryConfigured,
+  uploadBufferToCloudinary,
+} from "@/lib/cloudinary";
+import {
   ALLOWED_IMAGE_MIME_TYPES,
   detectImageExtensionFromBuffer,
   MAX_IMAGE_BYTES,
@@ -38,18 +43,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "images");
+    const fileId = crypto.randomUUID();
+
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadBufferToCloudinary({
+        buffer,
+        subfolder: "images",
+        publicId: fileId,
+        resourceType: "image",
+        format: ext,
+      });
+
+      return ok({
+        url: uploaded.secure_url,
+        publicId: uploaded.public_id,
+        size: buffer.length,
+        format: ext,
+        storage: "cloudinary",
+      });
+    }
+
+    const uploadDir = path.join(getLocalUploadRoot(), "images");
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
 
-    const filename = `${crypto.randomUUID()}.${ext}`;
+    const filename = `${fileId}.${ext}`;
     fs.writeFileSync(path.join(uploadDir, filename), buffer);
 
     return ok({
       url: `/uploads/images/${filename}`,
       size: buffer.length,
       format: ext,
+      storage: "local",
     });
   } catch (err) {
     console.error("Image upload error:", err);

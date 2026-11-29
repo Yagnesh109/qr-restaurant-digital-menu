@@ -25,7 +25,7 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertCategoryOwnership(id, user.id);
+  const owned = await assertCategoryOwnership(id, user.id);
   if (!owned) return fail("Category not found.", 404);
 
   const body = await req.json();
@@ -44,16 +44,18 @@ export async function POST(
   }
 
   const db = getDb();
-  const maxOrder = (
-    db
-      .prepare(
-        "SELECT COALESCE(MAX(sort_order), -1) as m FROM items WHERE category_id = ?"
-      )
-      .get(owned.category.id) as { m: number }
-  ).m;
+  const maxOrder = Number(
+    ((
+      await db
+        .prepare(
+          "SELECT COALESCE(MAX(sort_order), -1) as m FROM items WHERE category_id = ?"
+        )
+        .get(owned.category.id)
+    ) as { m: number | string } | undefined)?.m ?? -1
+  );
 
   const itemId = crypto.randomUUID();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO items (
       id, category_id, name, description, price, image_url, is_veg, is_available, sort_order
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -64,11 +66,11 @@ export async function POST(
     parsed.data.description,
     pricePaise,
     sanitizeImageUrl(parsed.data.image_url),
-    parsed.data.is_veg ? 1 : 0,
-    parsed.data.is_available ? 1 : 0,
+    Boolean(parsed.data.is_veg),
+    Boolean(parsed.data.is_available),
     maxOrder + 1
   );
 
-  const item = db.prepare("SELECT * FROM items WHERE id = ?").get(itemId);
+  const item = await db.prepare("SELECT * FROM items WHERE id = ?").get(itemId);
   return ok({ item }, 201);
 }

@@ -58,14 +58,14 @@ export async function POST(
   }
 
   const db = getDb();
-  const restaurant = db
+  const restaurant = (await db
     .prepare("SELECT * FROM restaurants WHERE id = ? AND deleted_at IS NULL")
-    .get(id) as RestaurantRecord | undefined;
+    .get(id)) as RestaurantRecord | undefined;
   if (!restaurant) return fail("Restaurant not found.", 404);
 
-  const owner = db
+  const owner = (await db
     .prepare("SELECT id, email, phone FROM users WHERE id = ?")
-    .get(restaurant.owner_id) as { id: string; email: string; phone: string } | undefined;
+    .get(restaurant.owner_id)) as { id: string; email: string; phone: string } | undefined;
 
   const nextStatus = DECISION_TO_STATUS[decision];
   const noteText =
@@ -74,13 +74,13 @@ export async function POST(
       ? "Application approved. Menu builder unlocked."
       : "Account reinstated.");
 
-  db.prepare(
+  await db.prepare(
     `UPDATE restaurants
      SET status = ?, review_notes = ?, updated_at = datetime('now')
      WHERE id = ?`
   ).run(nextStatus, noteText, restaurant.id);
 
-  writeRestaurantStatusHistory({
+  await writeRestaurantStatusHistory({
     restaurantId: restaurant.id,
     fromStatus: restaurant.status,
     toStatus: nextStatus,
@@ -88,7 +88,7 @@ export async function POST(
     reason: noteText,
   });
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: admin.id,
     actorEmail: admin.email,
     action: `restaurant.${decision}`,
@@ -103,7 +103,7 @@ export async function POST(
 
   // FR-NT-03 & 18.2: Notify owner on every decision
   if (owner) {
-    queueNotification({
+    await queueNotification({
       userId: owner.id,
       channel: "email",
       recipient: owner.email,
@@ -112,7 +112,7 @@ export async function POST(
     });
   }
 
-  const updated = db
+  const updated = await db
     .prepare("SELECT * FROM restaurants WHERE id = ?")
     .get(restaurant.id);
   return ok({ restaurant: updated });

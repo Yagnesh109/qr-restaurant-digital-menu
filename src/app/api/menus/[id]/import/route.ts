@@ -17,7 +17,7 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   const contentType = req.headers.get("content-type") || "";
@@ -37,12 +37,12 @@ export async function POST(
     }
 
     if (mode === "replace") {
-      db.prepare("DELETE FROM categories WHERE menu_id = ?").run(owned.menu.id);
+      await db.prepare("DELETE FROM categories WHERE menu_id = ?").run(owned.menu.id);
     }
 
-    const existingCats = db
+    const existingCats = (await db
       .prepare("SELECT id, name, sort_order FROM categories WHERE menu_id = ?")
-      .all(owned.menu.id) as Array<{
+      .all(owned.menu.id)) as Array<{
       id: string;
       name: string;
       sort_order: number;
@@ -58,6 +58,7 @@ export async function POST(
     const insertCat = db.prepare(
       "INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)"
     );
+
     const insertItem = db.prepare(`
       INSERT INTO items (
         id, category_id, name, description, price, image_url, is_veg, is_available, sort_order
@@ -72,27 +73,29 @@ export async function POST(
       let catId = catMap.get(catKey);
       if (!catId) {
         catId = crypto.randomUUID();
-        insertCat.run(catId, owned.menu.id, row.category.trim(), nextCatOrder++);
+        await insertCat.run(catId, owned.menu.id, row.category.trim(), nextCatOrder++);
         catMap.set(catKey, catId);
       }
 
       const currentCount =
         itemCountPerCat.get(catId) ??
-        (
-          db
-            .prepare("SELECT COUNT(*) as c FROM items WHERE category_id = ?")
-            .get(catId) as { c: number }
-        ).c;
+        Number(
+          ((
+            await db
+              .prepare("SELECT COUNT(*) as c FROM items WHERE category_id = ?")
+              .get(catId)
+          ) as { c: number | string } | undefined)?.c ?? 0
+        );
 
-      insertItem.run(
+      await insertItem.run(
         crypto.randomUUID(),
         catId,
         row.itemName,
         row.description || "",
         row.pricePaise,
         row.imageUrl ?? null,
-        row.isVeg ? 1 : 0,
-        row.isAvailable ? 1 : 0,
+        Boolean(row.isVeg),
+        Boolean(row.isAvailable),
         currentCount
       );
 
@@ -126,7 +129,7 @@ export async function POST(
     const buffer = Buffer.from(await file.arrayBuffer());
     const result = await parseAndValidateImportFile(buffer, file.name);
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO import_jobs (id, restaurant_id, menu_id, filename, total_rows, valid_rows, error_rows, status, errors_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'validated', ?)
     `).run(

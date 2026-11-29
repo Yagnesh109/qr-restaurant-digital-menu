@@ -2,7 +2,7 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE IF NOT EXISTS users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
   phone TEXT NOT NULL,
@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS restaurants (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   slug TEXT UNIQUE NOT NULL,
   short_code TEXT UNIQUE NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
 );
 
 CREATE TABLE IF NOT EXISTS templates (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name TEXT NOT NULL,
   category_tag TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -50,9 +50,9 @@ CREATE TABLE IF NOT EXISTS templates (
 );
 
 CREATE TABLE IF NOT EXISTS themes (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID REFERENCES restaurants(id) ON DELETE CASCADE,
-  template_id UUID REFERENCES templates(id) ON DELETE SET NULL,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT REFERENCES restaurants(id) ON DELETE CASCADE,
+  template_id TEXT REFERENCES templates(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   settings JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -60,11 +60,11 @@ CREATE TABLE IF NOT EXISTS themes (
 );
 
 CREATE TABLE IF NOT EXISTS menus (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
-  theme_id UUID REFERENCES themes(id) ON DELETE SET NULL,
+  theme_id TEXT REFERENCES themes(id) ON DELETE SET NULL,
   language TEXT NOT NULL DEFAULT 'en',
   available_languages JSONB NOT NULL DEFAULT '["en"]'::jsonb,
   published_snapshot JSONB,
@@ -74,16 +74,16 @@ CREATE TABLE IF NOT EXISTS menus (
 );
 
 CREATE TABLE IF NOT EXISTS categories (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  menu_id UUID NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS items (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL CHECK (price >= 0),
@@ -95,9 +95,9 @@ CREATE TABLE IF NOT EXISTS items (
 );
 
 CREATE TABLE IF NOT EXISTS qr_codes (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
-  menu_id UUID NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
   table_label TEXT,
   short_code TEXT NOT NULL,
   url TEXT NOT NULL,
@@ -108,26 +108,26 @@ CREATE TABLE IF NOT EXISTS qr_codes (
 
 CREATE TABLE IF NOT EXISTS scan_events (
   id BIGSERIAL PRIMARY KEY,
-  qr_code_id UUID NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  qr_code_id TEXT NOT NULL REFERENCES qr_codes(id) ON DELETE CASCADE,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   table_label TEXT,
   scanned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   device_type TEXT NOT NULL CHECK (device_type IN ('ios', 'android', 'other'))
 );
 
 CREATE TABLE IF NOT EXISTS restaurant_status_history (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   from_status TEXT,
   to_status TEXT NOT NULL,
-  actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   reason TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS audit_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   actor_email TEXT,
   action TEXT NOT NULL,
   target_type TEXT NOT NULL,
@@ -138,8 +138,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE TABLE IF NOT EXISTS abuse_reports (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   reason TEXT NOT NULL,
   details TEXT,
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
@@ -149,20 +149,20 @@ CREATE TABLE IF NOT EXISTS abuse_reports (
 );
 
 CREATE TABLE IF NOT EXISTS menu_translations (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  menu_id UUID NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
   language TEXT NOT NULL,
   entity_type TEXT NOT NULL CHECK (entity_type IN ('category', 'item')),
-  entity_id UUID NOT NULL,
+  entity_id TEXT NOT NULL,
   translated_name TEXT NOT NULL,
   translated_description TEXT,
   UNIQUE (menu_id, language, entity_type, entity_id)
 );
 
 CREATE TABLE IF NOT EXISTS import_jobs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  restaurant_id UUID NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
-  menu_id UUID NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  menu_id TEXT NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
   filename TEXT NOT NULL,
   total_rows INTEGER NOT NULL DEFAULT 0,
   valid_rows INTEGER NOT NULL DEFAULT 0,
@@ -173,8 +173,8 @@ CREATE TABLE IF NOT EXISTS import_jobs (
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   channel TEXT NOT NULL CHECK (channel IN ('email', 'sms')),
   recipient TEXT NOT NULL,
   subject TEXT NOT NULL,

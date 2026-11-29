@@ -10,10 +10,15 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:seed": "node --experimental-strip-types src/db/seed-cli.ts"
+    "db:seed": "tsx src/db/seed-cli.ts",
+    "uploads:cloudinary": "tsx src/db/migrate-uploads-cloudinary.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
+    "@types/pg": "^8.23.1",
     "bcryptjs": "^3.0.2",
+    "cloudinary": "^2.11.0",
     "exceljs": "^4.4.0",
     "jose": "^6.0.10",
     "jszip": "^3.10.1",
@@ -21,6 +26,7 @@
     "next": "^15.3.0",
     "papaparse": "^5.5.2",
     "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -37,6 +43,7 @@
     "eslint-config-next": "^15.5.29",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3",
     "vitest": "^3.0.8"
   }

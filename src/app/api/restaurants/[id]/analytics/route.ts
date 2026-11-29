@@ -11,7 +11,7 @@ export async function GET(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   const daysParam = Number(req.nextUrl.searchParams.get("days") || "30");
@@ -21,15 +21,17 @@ export async function GET(
   const db = getDb();
   const modifier = `-${days} days`;
 
-  const totalScans = (
-    db
-      .prepare(
-        "SELECT COUNT(*) as c FROM scan_events WHERE restaurant_id = ? AND scanned_at >= datetime('now', ?)"
-      )
-      .get(restaurant.id, modifier) as { c: number }
-  ).c;
+  const totalScans = Number(
+    ((
+      await db
+        .prepare(
+          "SELECT COUNT(*) as c FROM scan_events WHERE restaurant_id = ? AND scanned_at >= datetime('now', ?)"
+        )
+        .get(restaurant.id, modifier)
+    ) as { c: number | string } | undefined)?.c ?? 0
+  );
 
-  const scansByDay = db
+  const scansByDay = (await db
     .prepare(
       `SELECT substr(scanned_at, 1, 10) as day, COUNT(*) as count
        FROM scan_events
@@ -37,28 +39,28 @@ export async function GET(
        GROUP BY day
        ORDER BY day ASC`
     )
-    .all(restaurant.id, modifier) as Array<{ day: string; count: number }>;
+    .all(restaurant.id, modifier)) as Array<{ day: string; count: number }>;
 
-  const scansByDevice = db
+  const scansByDevice = (await db
     .prepare(
       `SELECT device_type as device, COUNT(*) as count
        FROM scan_events
        WHERE restaurant_id = ? AND scanned_at >= datetime('now', ?)
        GROUP BY device_type`
     )
-    .all(restaurant.id, modifier) as Array<{ device: string; count: number }>;
+    .all(restaurant.id, modifier)) as Array<{ device: string; count: number }>;
 
-  const scansByTable = db
+  const scansByTable = (await db
     .prepare(
       `SELECT COALESCE(table_label, 'Main Menu QR') as label, COUNT(*) as count
        FROM scan_events
        WHERE restaurant_id = ? AND scanned_at >= datetime('now', ?)
-       GROUP BY label
+       GROUP BY table_label
        ORDER BY count DESC`
     )
-    .all(restaurant.id, modifier) as Array<{ label: string; count: number }>;
+    .all(restaurant.id, modifier)) as Array<{ label: string; count: number }>;
 
-  const peakHours = db
+  const peakHours = (await db
     .prepare(
       `SELECT strftime('%H', scanned_at) as hour, COUNT(*) as count
        FROM scan_events
@@ -66,7 +68,7 @@ export async function GET(
        GROUP BY hour
        ORDER BY hour ASC`
     )
-    .all(restaurant.id, modifier) as Array<{ hour: string; count: number }>;
+    .all(restaurant.id, modifier)) as Array<{ hour: string; count: number }>;
 
   if (format === "csv") {
     const lines = ["date,scans", ...scansByDay.map((r) => `${r.day},${r.count}`)];

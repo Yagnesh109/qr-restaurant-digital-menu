@@ -15,7 +15,7 @@ const verifySchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
+    await ensureSeeded();
     const body = await req.json();
     const parsed = verifySchema.safeParse(body);
     if (!parsed.success) {
@@ -29,14 +29,14 @@ export async function POST(req: NextRequest) {
     }
 
     const db = getDb();
-    const user = db
+    const user = (await db
       .prepare("SELECT * FROM users WHERE email = ?")
-      .get(targetEmail) as
+      .get(targetEmail)) as
       | {
           id: string;
           email: string;
           phone: string;
-          verified: number;
+          verified: number | boolean;
           otp_code: string | null;
           otp_expires_at: string | null;
         }
@@ -47,11 +47,11 @@ export async function POST(req: NextRequest) {
     if (parsed.data.action === "resend") {
       const otpCode = String(crypto.randomInt(100000, 999999));
       const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-      db.prepare(
+      await db.prepare(
         "UPDATE users SET otp_code = ?, otp_expires_at = ?, updated_at = datetime('now') WHERE id = ?"
       ).run(otpCode, otpExpiresAt, user.id);
 
-      queueNotification({
+      await queueNotification({
         userId: user.id,
         channel: "sms",
         recipient: user.phone,
@@ -84,8 +84,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    db.prepare(
-      "UPDATE users SET verified = 1, otp_code = NULL, otp_expires_at = NULL, updated_at = datetime('now') WHERE id = ?"
+    await db.prepare(
+      "UPDATE users SET verified = TRUE, otp_code = NULL, otp_expires_at = NULL, updated_at = datetime('now') WHERE id = ?"
     ).run(user.id);
 
     return ok({

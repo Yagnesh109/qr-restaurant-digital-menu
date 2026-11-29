@@ -26,19 +26,19 @@ export async function POST(req: NextRequest) {
     let qrRow: { id: string } | undefined;
 
     if (parsed.data.tableLabel) {
-      qrRow = db
+      qrRow = (await db
         .prepare(
           "SELECT id FROM qr_codes WHERE restaurant_id = ? AND table_label = ? LIMIT 1"
         )
-        .get(parsed.data.restaurantId, parsed.data.tableLabel) as
+        .get(parsed.data.restaurantId, parsed.data.tableLabel)) as
         | { id: string }
         | undefined;
     }
 
     if (!qrRow) {
-      qrRow = db
+      qrRow = (await db
         .prepare("SELECT id FROM qr_codes WHERE restaurant_id = ? LIMIT 1")
-        .get(parsed.data.restaurantId) as { id: string } | undefined;
+        .get(parsed.data.restaurantId)) as { id: string } | undefined;
     }
 
     if (!qrRow) {
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     }
 
     const deviceType = detectDeviceType(req.headers.get("user-agent"));
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scan_events (qr_code_id, restaurant_id, table_label, device_type)
        VALUES (?, ?, ?, ?)`
     ).run(

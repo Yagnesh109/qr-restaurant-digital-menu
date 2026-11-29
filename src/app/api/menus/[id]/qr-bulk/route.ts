@@ -5,8 +5,8 @@ import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
 import {
   buildAbsoluteQrTargetUrl,
   generateBulkQrZip,
-  generateQrAssets,
   generateQrPdf,
+  renderQrBuffers,
   resolveQrBaseUrl,
 } from "@/lib/qr";
 import type { QRCodeRecord } from "@/types/menu";
@@ -19,13 +19,13 @@ export async function GET(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   const db = getDb();
-  const qrs = db
+  const qrs = (await db
     .prepare("SELECT * FROM qr_codes WHERE menu_id = ? ORDER BY created_at ASC")
-    .all(owned.menu.id) as unknown as QRCodeRecord[];
+    .all(owned.menu.id)) as unknown as QRCodeRecord[];
 
   if (qrs.length === 0) {
     return fail("No QR codes generated for this menu yet.", 404);
@@ -37,7 +37,7 @@ export async function GET(
   const generated = await Promise.all(
     qrs.map(async (qr) => {
       const targetUrl = buildAbsoluteQrTargetUrl(baseUrl, qr.url);
-      const assets = await generateQrAssets({ qrId: qr.id, targetUrl });
+      const assets = await renderQrBuffers(targetUrl);
       return { qr, targetUrl, assets };
     })
   );

@@ -22,11 +22,11 @@ export async function GET(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   const db = getDb();
-  const menus = db
+  const menus = await db
     .prepare("SELECT * FROM menus WHERE restaurant_id = ? ORDER BY created_at DESC")
     .all(restaurant.id);
 
@@ -41,7 +41,7 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   // BR-2: Only Approved/Active restaurants can build menus
@@ -64,24 +64,24 @@ export async function POST(
   let resolvedTemplateId: string | null = null;
 
   if (parsed.data.templateId) {
-    const tpl = db
+    const tpl = (await db
       .prepare("SELECT * FROM templates WHERE id = ? AND is_active = 1")
-      .get(parsed.data.templateId) as TemplateRecord | undefined;
+      .get(parsed.data.templateId)) as TemplateRecord | undefined;
     if (tpl) {
-      themeSettings = tpl.default_theme_settings;
+      themeSettings = typeof tpl.default_theme_settings === "string" ? tpl.default_theme_settings : JSON.stringify(tpl.default_theme_settings);
       themeName = tpl.name;
       resolvedTemplateId = tpl.id;
     }
   }
 
   const themeId = crypto.randomUUID();
-  db.prepare(
+  await db.prepare(
     "INSERT INTO themes (id, restaurant_id, template_id, name, settings) VALUES (?, ?, ?, ?, ?)"
   ).run(themeId, restaurant.id, resolvedTemplateId, themeName, themeSettings);
 
   const menuId = crypto.randomUUID();
   const langs = JSON.stringify([parsed.data.language]);
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO menus (id, restaurant_id, name, status, theme_id, language, available_languages)
     VALUES (?, ?, ?, 'draft', ?, ?, ?)
   `).run(menuId, restaurant.id, parsed.data.name, themeId, parsed.data.language, langs);
@@ -90,39 +90,37 @@ export async function POST(
   if (parsed.data.mode === "template") {
     const cat1 = crypto.randomUUID();
     const cat2 = crypto.randomUUID();
-    db.prepare(
+    await db.prepare(
       "INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)"
     ).run(cat1, menuId, "Starters", 0);
-    db.prepare(
+    await db.prepare(
       "INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)"
     ).run(cat2, menuId, "Mains", 1);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO items (id, category_id, name, description, price, is_veg, is_available, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+       VALUES (?, ?, ?, ?, ?, TRUE, TRUE, ?)`
     ).run(
       crypto.randomUUID(),
       cat1,
       "Chef's Signature Starter",
       "Crispy seasonal appetizer served with house dip.",
       19900,
-      1,
       0
     );
-    db.prepare(
+    await db.prepare(
       `INSERT INTO items (id, category_id, name, description, price, is_veg, is_available, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+       VALUES (?, ?, ?, ?, ?, TRUE, TRUE, ?)`
     ).run(
       crypto.randomUUID(),
       cat2,
       "House Special Platter",
       "Slow-cooked signature main served fresh.",
       34900,
-      1,
       0
     );
   }
 
-  const menu = db.prepare("SELECT * FROM menus WHERE id = ?").get(menuId);
+  const menu = await db.prepare("SELECT * FROM menus WHERE id = ?").get(menuId);
   return ok({ menu }, 201);
 }

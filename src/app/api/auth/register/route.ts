@@ -17,7 +17,7 @@ const registerSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
+    await ensureSeeded();
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
@@ -29,9 +29,9 @@ export async function POST(req: NextRequest) {
     if (pwErr) return fail(pwErr, 400);
 
     const db = getDb();
-    const existing = db
+    const existing = (await db
       .prepare("SELECT id FROM users WHERE email = ?")
-      .get(email) as { id: string } | undefined;
+      .get(email)) as { id: string } | undefined;
 
     if (existing) {
       return fail("An account with this email already exists.", 409);
@@ -42,12 +42,12 @@ export async function POST(req: NextRequest) {
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const passwordHash = hashPassword(password);
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO users (id, name, email, phone, password_hash, role, verified, otp_code, otp_expires_at)
-      VALUES (?, ?, ?, ?, ?, 'owner', 0, ?, ?)
+      VALUES (?, ?, ?, ?, ?, 'owner', FALSE, ?, ?)
     `).run(userId, name, email, phone, passwordHash, otpCode, otpExpiresAt);
 
-    queueNotification({
+    await queueNotification({
       userId,
       channel: "email",
       recipient: email,

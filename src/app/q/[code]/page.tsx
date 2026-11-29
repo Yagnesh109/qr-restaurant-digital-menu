@@ -13,7 +13,7 @@ export default async function PublicShortCodeMenuPage({
   const { code } = await params;
   const query = await searchParams;
 
-  const result = getPublicRestaurantData({
+  const result = await getPublicRestaurantData({
     shortCode: code,
     menuId: query.menu,
   });

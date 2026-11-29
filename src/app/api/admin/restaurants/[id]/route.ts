@@ -14,7 +14,7 @@ export async function GET(
   const { id } = await params;
 
   const db = getDb();
-  const restaurant = db
+  const restaurant = await db
     .prepare(
       `SELECT r.*, u.name as owner_name, u.email as owner_email, u.phone as owner_phone, u.verified as owner_verified
        FROM restaurants r
@@ -25,13 +25,13 @@ export async function GET(
 
   if (!restaurant) return fail("Restaurant not found.", 404);
 
-  const history = db
+  const history = await db
     .prepare(
       "SELECT * FROM restaurant_status_history WHERE restaurant_id = ? ORDER BY created_at DESC"
     )
     .all(id);
 
-  const menus = db
+  const menus = await db
     .prepare("SELECT * FROM menus WHERE restaurant_id = ? ORDER BY created_at DESC")
     .all(id);
 

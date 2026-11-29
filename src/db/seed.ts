@@ -78,110 +78,112 @@ export const SEEDED_TEMPLATES: Array<{
       primaryColor: "#dc2626",
       secondaryColor: "#f97316",
       backgroundColor: "#ffffff",
-      textColor: "#111827",
-      fontFamily: "display",
-      aboutText: "Hot off the grill in under 10 minutes.",
-      hoursText: "Open Daily · 11:00 AM – 12:30 AM",
-      showLogo: true,
-      showVegFilter: true,
-      sections: [
-        { id: "s1", type: "hero", enabled: true, title: "Order Fresh" },
-        { id: "s2", type: "menu", enabled: true, title: "Full Menu" },
-        { id: "s3", type: "featured", enabled: true, title: "Best Sellers" },
-        { id: "s4", type: "contact", enabled: true, title: "Counter Info" },
-      ],
-    },
-  },
-  {
-    id: "tpl-craft-bar",
-    name: "Craft Bar & Lounge",
-    category_tag: "Bar & Pub",
-    description:
-      "Moody slate surface with copper highlights tailored for cocktails and tapas.",
-    settings: {
-      mode: "dark",
-      layout: "cards",
-      primaryColor: "#10b981",
-      secondaryColor: "#34d399",
-      backgroundColor: "#0f172a",
-      textColor: "#f1f5f9",
+      textColor: "#0f172a",
       fontFamily: "sans",
-      aboutText: "House-infused botanicals, craft taps & late-night small plates.",
-      hoursText: "Wed–Sun · 5:00 PM – 1:30 AM",
+      aboutText: "Smashed patties, crispy wings and hand-spun shakes in minutes.",
+      hoursText: "Daily · 11:00 AM – Midnight",
       showLogo: true,
       showVegFilter: true,
       sections: [
-        { id: "s1", type: "hero", enabled: true, title: "Tonight on Tap" },
-        { id: "s2", type: "menu", enabled: true, title: "Drinks & Bites" },
-        { id: "s3", type: "contact", enabled: true, title: "Lounge Hours" },
+        { id: "s1", type: "hero", enabled: true, title: "Combos of the Day" },
+        { id: "s2", type: "featured", enabled: true, title: "Fan Favorites" },
+        { id: "s3", type: "menu", enabled: true, title: "Order Now" },
+        { id: "s4", type: "contact", enabled: true, title: "Drive-Thru & Takeout" },
       ],
     },
   },
   {
-    id: "tpl-modern-bistro",
-    name: "Modern Bistro",
-    category_tag: "Casual Dining",
+    id: "tpl-minimal-bistro",
+    name: "Minimalist Modern Bistro",
+    category_tag: "Modern European",
     description:
-      "Clean daylight minimalism with crisp terracotta accents and generous spacing.",
+      "Scandinavian simplicity with neutral sand tones and airy typography.",
     settings: {
       mode: "light",
       layout: "cards",
-      primaryColor: "#ea580c",
-      secondaryColor: "#fb923c",
-      backgroundColor: "#fafaf9",
-      textColor: "#1c1917",
+      primaryColor: "#0f766e",
+      secondaryColor: "#14b8a6",
+      backgroundColor: "#f8fafc",
+      textColor: "#1e293b",
       fontFamily: "sans",
-      aboutText: "Neighborhood plates made from local farm produce.",
-      hoursText: "Daily · 12:00 PM – 11:00 PM",
+      aboutText: "Locally sourced produce crafted into quiet, thoughtful plates.",
+      hoursText: "Wed–Sun · 12:00 PM – 10:30 PM",
       showLogo: true,
       showVegFilter: true,
       sections: [
-        { id: "s1", type: "hero", enabled: true, title: "Welcome" },
-        { id: "s2", type: "featured", enabled: true, title: "Popular" },
-        { id: "s3", type: "menu", enabled: true, title: "Menu" },
-        { id: "s4", type: "about", enabled: true, title: "About" },
+        { id: "s1", type: "hero", enabled: true, title: "Table For Two" },
+        { id: "s2", type: "featured", enabled: true, title: "Harvest Highlights" },
+        { id: "s3", type: "menu", enabled: true, title: "Daily Board" },
+        { id: "s4", type: "about", enabled: true, title: "Growers & Producers" },
         { id: "s5", type: "contact", enabled: true, title: "Location" },
       ],
     },
   },
   {
-    id: "tpl-traditional-spice",
-    name: "Traditional Spice",
-    category_tag: "Regional & Heritage",
+    id: "tpl-cocktail-lounge",
+    name: "Velvet Cocktail Lounge",
+    category_tag: "Bar & Lounge",
     description:
-      "Rich saffron & maroon warmth inspired by classic Indian culinary hospitality.",
+      "Moody plum & brass ambiance tailored for drinks lists and late bites.",
+    settings: {
+      mode: "dark",
+      layout: "cards",
+      primaryColor: "#a855f7",
+      secondaryColor: "#ec4899",
+      backgroundColor: "#09090b",
+      textColor: "#f4f4f5",
+      fontFamily: "display",
+      aboutText: "Clarified punches, rare agave, and vinyl spinning till 2 AM.",
+      hoursText: "Tue–Sun · 5:00 PM – 2:00 AM",
+      showLogo: true,
+      showVegFilter: false,
+      sections: [
+        { id: "s1", type: "hero", enabled: true, title: "Tonight's Pours" },
+        { id: "s2", type: "featured", enabled: true, title: "Signature Libations" },
+        { id: "s3", type: "menu", enabled: true, title: "Drinks & Bites" },
+        { id: "s4", type: "contact", enabled: true, title: "Table Service" },
+      ],
+    },
+  },
+  {
+    id: "tpl-traditional-spice",
+    name: "Heritage Spice Kitchen",
+    category_tag: "Indian Traditional",
+    description:
+      "Warm turmeric and terracotta palette honoring royal tandoor recipes.",
     settings: {
       mode: "light",
-      layout: "classic",
-      primaryColor: "#9f1239",
-      secondaryColor: "#d97706",
-      backgroundColor: "#fff7ed",
-      textColor: "#27140d",
+      layout: "cards",
+      primaryColor: "#c2410c",
+      secondaryColor: "#eab308",
+      backgroundColor: "#fffbeb",
+      textColor: "#431407",
       fontFamily: "serif",
-      aboutText: "Slow-simmered recipes, tandoor classics & freshly ground spices.",
-      hoursText: "Open Daily · 11:30 AM – 11:30 PM",
+      aboutText: "Dum-cooked curries and charcoal breads rooted in royal kitchens.",
+      hoursText: "Daily · 12:00 PM – 11:30 PM",
       showLogo: true,
       showVegFilter: true,
       sections: [
-        { id: "s1", type: "hero", enabled: true, title: "Namaste" },
-        { id: "s2", type: "featured", enabled: true, title: "Royal Specials" },
-        { id: "s3", type: "menu", enabled: true, title: "Our Menu" },
-        { id: "s4", type: "about", enabled: true, title: "Heritage" },
+        { id: "s1", type: "hero", enabled: true, title: "Dastarkhwan" },
+        { id: "s2", type: "featured", enabled: true, title: "Ustad's Handi" },
+        { id: "s3", type: "menu", enabled: true, title: "Royal Fare" },
+        { id: "s4", type: "about", enabled: true, title: "Heritage & Spices" },
         { id: "s5", type: "contact", enabled: true, title: "Find Us" },
       ],
     },
   },
 ];
 
-export function ensureSeeded(): void {
+export async function ensureSeeded(): Promise<void> {
   if (seeded) return;
   const db = getDb();
 
-  const existingUsers = db
+  const existingUsers = (await db
     .prepare("SELECT COUNT(*) as count FROM users")
-    .get() as { count: number };
+    .get()) as { count: number | string } | undefined;
 
-  if (existingUsers.count > 0) {
+  const countNum = Number(existingUsers?.count ?? 0);
+  if (countNum > 0) {
     seeded = true;
     return;
   }
@@ -195,10 +197,10 @@ export function ensureSeeded(): void {
 
   const insertUser = db.prepare(`
     INSERT INTO users (id, name, email, phone, password_hash, role, verified)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
+    VALUES (?, ?, ?, ?, ?, ?, TRUE)
   `);
 
-  insertUser.run(
+  await insertUser.run(
     adminId,
     "Meera Sharma (Admin)",
     "admin@qrmenu.local",
@@ -206,7 +208,7 @@ export function ensureSeeded(): void {
     adminHash,
     "admin"
   );
-  insertUser.run(
+  await insertUser.run(
     ownerAnitaId,
     "Anita Verma",
     "anita@cafe.local",
@@ -214,7 +216,7 @@ export function ensureSeeded(): void {
     ownerHash,
     "owner"
   );
-  insertUser.run(
+  await insertUser.run(
     ownerRahulId,
     "Rahul Kapoor",
     "rahul@hotel.local",
@@ -226,11 +228,11 @@ export function ensureSeeded(): void {
   // Seed 6 templates (FR-TP-01)
   const insertTemplate = db.prepare(`
     INSERT INTO templates (id, name, category_tag, description, preview_image, default_theme_settings, is_active)
-    VALUES (?, ?, ?, ?, ?, ?, 1)
+    VALUES (?, ?, ?, ?, ?, ?, TRUE)
   `);
 
   for (const tpl of SEEDED_TEMPLATES) {
-    insertTemplate.run(
+    await insertTemplate.run(
       tpl.id,
       tpl.name,
       tpl.category_tag,
@@ -252,13 +254,13 @@ export function ensureSeeded(): void {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertRest.run(
+  await insertRest.run(
     restSpiceId,
     ownerAnitaId,
     "Spice Garden",
     "spice-garden",
     "k3F9aZ",
-    1,
+    true,
     null,
     "42 Connaught Circus, New Delhi 110001",
     "+91 11 4567 8910",
@@ -268,13 +270,13 @@ export function ensureSeeded(): void {
     "Verified hospitality license and GST details."
   );
 
-  insertRest.run(
+  await insertRest.run(
     restBeanId,
     ownerAnitaId,
     "Bean & Crumb Cafe",
     "bean-crumb-cafe",
     "bC72mP",
-    0,
+    false,
     null,
     "18 Indiranagar 100ft Rd, Bengaluru 560038",
     "+91 80 4123 7788",
@@ -284,13 +286,13 @@ export function ensureSeeded(): void {
     null
   );
 
-  insertRest.run(
+  await insertRest.run(
     restRoyalId,
     ownerRahulId,
     "Royal Palms Bistro",
     "royal-palms-bistro",
     "rP91xQ",
-    0,
+    false,
     null,
     "7 Marine Drive, Mumbai 400020",
     "+91 22 6611 9000",
@@ -305,7 +307,7 @@ export function ensureSeeded(): void {
     INSERT INTO restaurant_status_history (id, restaurant_id, from_status, to_status, actor_id, reason)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
-  insertHistory.run(
+  await insertHistory.run(
     crypto.randomUUID(),
     restSpiceId,
     null,
@@ -313,7 +315,7 @@ export function ensureSeeded(): void {
     ownerAnitaId,
     "Initial onboarding submission"
   );
-  insertHistory.run(
+  await insertHistory.run(
     crypto.randomUUID(),
     restSpiceId,
     "pending",
@@ -321,7 +323,7 @@ export function ensureSeeded(): void {
     adminId,
     "Verified hospitality license and GST details."
   );
-  insertHistory.run(
+  await insertHistory.run(
     crypto.randomUUID(),
     restBeanId,
     null,
@@ -329,7 +331,7 @@ export function ensureSeeded(): void {
     ownerAnitaId,
     "Initial onboarding submission"
   );
-  insertHistory.run(
+  await insertHistory.run(
     crypto.randomUUID(),
     restRoyalId,
     "pending",
@@ -341,7 +343,7 @@ export function ensureSeeded(): void {
   // Theme for Spice Garden
   const themeId = "theme-spice-garden";
   const spiceTheme = SEEDED_TEMPLATES[5].settings; // Traditional Spice
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO themes (id, restaurant_id, template_id, name, settings)
     VALUES (?, ?, ?, ?, ?)
   `).run(
@@ -450,16 +452,15 @@ export function ensureSeeded(): void {
     {
       id: "item-gulab-jamun",
       catId: catDesserts,
-      name: "Warm Khoya Gulab Jamun",
-      desc: "Two golden milk-solid dumplings steeped in rose-saffron syrup.",
-      price: 13500,
+      name: "Warm Angoori Gulab Jamun",
+      desc: "Fried milk dumplings soaked in saffron-rose syrup with crushed pistachios.",
+      price: 18000,
       veg: 1,
       avail: 1,
       order: 0,
     },
   ];
 
-  // Build snapshot
   const snapshot: PublishedMenuSnapshot = {
     menuId,
     menuName: "All-Day Dining Menu",
@@ -467,10 +468,10 @@ export function ensureSeeded(): void {
     restaurantName: "Spice Garden",
     slug: "spice-garden",
     shortCode: "k3F9aZ",
+    currency: "INR",
     logoUrl: null,
     address: "42 Connaught Circus, New Delhi 110001",
     contactPhone: "+91 11 4567 8910",
-    currency: "INR",
     defaultLanguage: "en",
     availableLanguages: ["en", "hi"],
     theme: spiceTheme,
@@ -518,7 +519,7 @@ export function ensureSeeded(): void {
     publishedAt: new Date().toISOString(),
   };
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO menus (
       id, restaurant_id, name, status, theme_id, language, available_languages, published_snapshot, published_at
     ) VALUES (?, ?, ?, 'published', ?, 'en', '["en","hi"]', ?, datetime('now'))
@@ -528,7 +529,7 @@ export function ensureSeeded(): void {
     INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)
   `);
   for (const c of categoriesData) {
-    insertCat.run(c.id, menuId, c.name, c.order);
+    await insertCat.run(c.id, menuId, c.name, c.order);
   }
 
   const insertItem = db.prepare(`
@@ -536,7 +537,7 @@ export function ensureSeeded(): void {
     VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)
   `);
   for (const it of itemsData) {
-    insertItem.run(it.id, it.catId, it.name, it.desc, it.price, it.veg, it.avail, it.order);
+    await insertItem.run(it.id, it.catId, it.name, it.desc, it.price, Boolean(it.veg), Boolean(it.avail), it.order);
   }
 
   // Seed Hindi translations
@@ -545,21 +546,21 @@ export function ensureSeeded(): void {
     VALUES (?, ?, 'hi', ?, ?, ?, ?)
   `);
   for (const [catId, val] of Object.entries(snapshot.translations.hi.categories)) {
-    insertTrans.run(crypto.randomUUID(), menuId, "category", catId, val.name, null);
+    await insertTrans.run(crypto.randomUUID(), menuId, "category", catId, val.name, null);
   }
   for (const [itemId, val] of Object.entries(snapshot.translations.hi.items)) {
-    insertTrans.run(crypto.randomUUID(), menuId, "item", itemId, val.name, val.description);
+    await insertTrans.run(crypto.randomUUID(), menuId, "item", itemId, val.name, val.description);
   }
 
   // Seed QR code + sample scan events for Spice Garden
   const qrMainId = "qr-spice-main";
   const qrT1Id = "qr-spice-t1";
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO qr_codes (id, restaurant_id, menu_id, table_label, short_code, url)
     VALUES (?, ?, ?, NULL, 'k3F9aZ', '/m/spice-garden')
   `).run(qrMainId, restSpiceId, menuId);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO qr_codes (id, restaurant_id, menu_id, table_label, short_code, url)
     VALUES (?, ?, ?, 'T1', 'k3F9aZ', '/m/spice-garden?table=T1')
   `).run(qrT1Id, restSpiceId, menuId);
@@ -579,11 +580,11 @@ export function ensureSeeded(): void {
     [qrT1Id, "T1", "-1 hours", "ios"],
   ];
   for (const [qid, tbl, offset, dev] of scanSamples) {
-    insertScan.run(qid, restSpiceId, tbl, offset, dev);
+    await insertScan.run(qid, restSpiceId, tbl, offset, dev);
   }
 
   // Seed initial audit log
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, reason)
     VALUES (?, ?, ?, 'restaurant.approved', 'restaurant', ?, 'Verified hospitality license and GST details.')
   `).run(crypto.randomUUID(), adminId, "admin@qrmenu.local", restSpiceId);

@@ -37,7 +37,7 @@ export async function PATCH(req: NextRequest) {
     return fail("Invalid reorder payload.", 400);
   }
 
-  const ownedMenu = assertMenuOwnership(parsed.data.menuId, user.id);
+  const ownedMenu = await assertMenuOwnership(parsed.data.menuId, user.id);
   if (!ownedMenu) return fail("Menu not found.", 404);
 
   const db = getDb();
@@ -46,14 +46,14 @@ export async function PATCH(req: NextRequest) {
     const stmt = db.prepare(
       "UPDATE categories SET sort_order = ? WHERE id = ? AND menu_id = ?"
     );
-    parsed.data.orderedIds.forEach((catId, index) => {
-      stmt.run(index, catId, ownedMenu.menu.id);
-    });
+    for (let index = 0; index < parsed.data.orderedIds.length; index++) {
+      await stmt.run(index, parsed.data.orderedIds[index], ownedMenu.menu.id);
+    }
     return ok({ message: "Categories reordered." });
   }
 
   for (const upd of parsed.data.updates) {
-    const ownedCat = assertCategoryOwnership(upd.categoryId, user.id);
+    const ownedCat = await assertCategoryOwnership(upd.categoryId, user.id);
     if (!ownedCat || ownedCat.menu.id !== ownedMenu.menu.id) {
       return fail("Invalid target category.", 403);
     }
@@ -64,7 +64,7 @@ export async function PATCH(req: NextRequest) {
      WHERE id = ? AND category_id IN (SELECT id FROM categories WHERE menu_id = ?)`
   );
   for (const upd of parsed.data.updates) {
-    stmt.run(upd.categoryId, upd.sortOrder, upd.itemId, ownedMenu.menu.id);
+    await stmt.run(upd.categoryId, upd.sortOrder, upd.itemId, ownedMenu.menu.id);
   }
 
   return ok({ message: "Items reordered." });

@@ -32,10 +32,15 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   ],
 };
 
-export function parseThemeSettings(raw: string | null | undefined): ThemeSettings {
+export function parseThemeSettings(
+  raw: string | Partial<ThemeSettings> | null | undefined
+): ThemeSettings {
   if (!raw) return { ...DEFAULT_THEME_SETTINGS };
   try {
-    const parsed = JSON.parse(raw) as Partial<ThemeSettings>;
+    const parsed =
+      typeof raw === "string"
+        ? (JSON.parse(raw) as Partial<ThemeSettings>)
+        : raw;
     return {
       ...DEFAULT_THEME_SETTINGS,
       ...parsed,

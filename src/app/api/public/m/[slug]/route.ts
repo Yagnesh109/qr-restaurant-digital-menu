@@ -8,7 +8,7 @@ export async function GET(
 ) {
   const { slug } = await params;
   const menuId = req.nextUrl.searchParams.get("menu") || undefined;
-  const result = getPublicRestaurantData({ slug, menuId });
+  const result = await getPublicRestaurantData({ slug, menuId });
 
   if (result.state === "not_found") {
     return fail("Restaurant not found.", 404);

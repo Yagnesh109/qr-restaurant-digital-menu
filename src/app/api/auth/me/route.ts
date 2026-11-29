@@ -55,7 +55,7 @@ export async function PATCH(req: NextRequest) {
   const nextName = parsed.data.name ?? user.name;
   const nextPhone = parsed.data.phone ?? user.phone;
 
-  db.prepare(
+  await db.prepare(
     "UPDATE users SET name = ?, phone = ?, password_hash = ?, updated_at = datetime('now') WHERE id = ?"
   ).run(nextName, nextPhone, nextHash, user.id);
 

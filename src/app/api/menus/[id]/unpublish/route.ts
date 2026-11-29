@@ -11,9 +11,9 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
-  unpublishMenu(owned.menu.id);
+  await unpublishMenu(owned.menu.id);
   return ok({ message: "Menu unpublished and reverted to draft." });
 }

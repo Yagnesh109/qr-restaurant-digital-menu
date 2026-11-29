@@ -16,7 +16,7 @@ export async function POST(
   }
   const { id } = await params;
 
-  const restaurant = assertRestaurantOwnership(id, user.id);
+  const restaurant = await assertRestaurantOwnership(id, user.id);
   if (!restaurant) return fail("Restaurant not found.", 404);
 
   if (
@@ -39,11 +39,11 @@ export async function POST(
   }
 
   const db = getDb();
-  db.prepare(
+  await db.prepare(
     "UPDATE restaurants SET status = 'pending', updated_at = datetime('now') WHERE id = ?"
   ).run(restaurant.id);
 
-  writeRestaurantStatusHistory({
+  await writeRestaurantStatusHistory({
     restaurantId: restaurant.id,
     fromStatus: restaurant.status,
     toStatus: "pending",
@@ -51,7 +51,7 @@ export async function POST(
     reason: "Resubmitted by owner after updates",
   });
 
-  queueNotification({
+  await queueNotification({
     userId: user.id,
     channel: "email",
     recipient: user.email,
@@ -59,6 +59,6 @@ export async function POST(
     body: `Your updated restaurant profile for "${restaurant.name}" is back in the admin review queue.`,
   });
 
-  const updated = assertRestaurantOwnership(restaurant.id, user.id);
+  const updated = await assertRestaurantOwnership(restaurant.id, user.id);
   return ok({ restaurant: updated });
 }

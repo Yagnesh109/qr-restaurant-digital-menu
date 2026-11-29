@@ -17,7 +17,7 @@ const requestResetSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
+    await ensureSeeded();
     const body = await req.json();
     const parsed = requestResetSchema.safeParse(body);
     if (!parsed.success) {
@@ -25,9 +25,9 @@ export async function POST(req: NextRequest) {
     }
 
     const db = getDb();
-    const user = db
+    const user = (await db
       .prepare("SELECT * FROM users WHERE email = ?")
-      .get(parsed.data.email) as
+      .get(parsed.data.email)) as
       | {
           id: string;
           email: string;
@@ -45,11 +45,11 @@ export async function POST(req: NextRequest) {
       }
       const otp = String(crypto.randomInt(100000, 999999));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-      db.prepare(
+      await db.prepare(
         "UPDATE users SET reset_token = ?, reset_expires_at = ?, updated_at = datetime('now') WHERE id = ?"
       ).run(otp, expiresAt, user.id);
 
-      queueNotification({
+      await queueNotification({
         userId: user.id,
         channel: "email",
         recipient: user.email,
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     if (pwErr) return fail(pwErr, 400);
 
     const newHash = hashPassword(parsed.data.newPassword);
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET password_hash = ?, reset_token = NULL, reset_expires_at = NULL,
            failed_login_attempts = 0, lockout_until = NULL, updated_at = datetime('now')

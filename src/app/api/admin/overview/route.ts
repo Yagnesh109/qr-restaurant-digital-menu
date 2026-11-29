@@ -4,14 +4,14 @@ import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
-  ensureSeeded();
+  await ensureSeeded();
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return fail("Admin access required.", 403);
   }
 
   const db = getDb();
-  const stats = db
+  const stats = await db
     .prepare(
       `SELECT
         (SELECT COUNT(*) FROM restaurants WHERE status = 'pending' AND deleted_at IS NULL) as pendingCount,
@@ -26,17 +26,17 @@ export async function GET() {
     )
     .get();
 
-  const recentActivity = db
+  const recentActivity = await db
     .prepare("SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 12")
     .all();
 
-  const topRestaurantsByScans = db
+  const topRestaurantsByScans = await db
     .prepare(
       `SELECT r.id, r.name, r.slug, r.status, COUNT(s.id) as scan_count
        FROM restaurants r
        LEFT JOIN scan_events s ON s.restaurant_id = r.id
        WHERE r.deleted_at IS NULL
-       GROUP BY r.id
+       GROUP BY r.id, r.name, r.slug, r.status
        ORDER BY scan_count DESC
        LIMIT 10`
     )

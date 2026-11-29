@@ -18,12 +18,12 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb();
-  const exists = db
+  const exists = await db
     .prepare("SELECT id FROM restaurants WHERE id = ? AND deleted_at IS NULL")
     .get(parsed.data.restaurantId);
   if (!exists) return fail("Restaurant not found.", 404);
 
-  db.prepare(
+  await db.prepare(
     "INSERT INTO abuse_reports (id, restaurant_id, reason, details) VALUES (?, ?, ?, ?)"
   ).run(
     crypto.randomUUID(),

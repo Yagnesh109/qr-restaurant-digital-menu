@@ -11,14 +11,14 @@ export async function POST(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   if (owned.restaurant.status !== "approved") {
     return fail("Only Active (approved) restaurants can publish menus.", 403);
   }
 
-  const snapshot = publishMenu(owned.menu.id);
+  const snapshot = await publishMenu(owned.menu.id);
   if (!snapshot) return fail("Unable to publish menu.", 500);
 
   return ok({

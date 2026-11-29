@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { getDb } from "@/db";
 
-export function writeAuditLog(params: {
+export async function writeAuditLog(params: {
   actorId: string | null;
   actorEmail: string | null;
   action: string;
@@ -9,9 +9,9 @@ export function writeAuditLog(params: {
   targetId: string;
   reason?: string | null;
   metadata?: Record<string, unknown>;
-}): void {
+}): Promise<void> {
   const db = getDb();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO audit_logs (id, actor_id, actor_email, action, target_type, target_id, reason, metadata)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -26,15 +26,15 @@ export function writeAuditLog(params: {
   );
 }
 
-export function writeRestaurantStatusHistory(params: {
+export async function writeRestaurantStatusHistory(params: {
   restaurantId: string;
   fromStatus: string | null;
   toStatus: string;
   actorId: string | null;
   reason?: string | null;
-}): void {
+}): Promise<void> {
   const db = getDb();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO restaurant_status_history (id, restaurant_id, from_status, to_status, actor_id, reason)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(

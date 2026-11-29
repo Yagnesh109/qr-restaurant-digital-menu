@@ -19,7 +19,7 @@ export async function PATCH(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertCategoryOwnership(id, user.id);
+  const owned = await assertCategoryOwnership(id, user.id);
   if (!owned) return fail("Category not found.", 404);
 
   const body = await req.json();
@@ -33,15 +33,17 @@ export async function PATCH(
   // FR-MB-10: Duplicate category
   if (parsed.data.duplicate) {
     const newCatId = crypto.randomUUID();
-    const maxOrder = (
-      db
-        .prepare(
-          "SELECT COALESCE(MAX(sort_order), 0) as m FROM categories WHERE menu_id = ?"
-        )
-        .get(owned.menu.id) as { m: number }
-    ).m;
+    const maxOrder = Number(
+      ((
+        await db
+          .prepare(
+            "SELECT COALESCE(MAX(sort_order), 0) as m FROM categories WHERE menu_id = ?"
+          )
+          .get(owned.menu.id)
+      ) as { m: number | string } | undefined)?.m ?? 0
+    );
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)"
     ).run(
       newCatId,
@@ -50,42 +52,42 @@ export async function PATCH(
       maxOrder + 1
     );
 
-    const items = db
+    const items = (await db
       .prepare("SELECT * FROM items WHERE category_id = ? ORDER BY sort_order ASC")
-      .all(owned.category.id) as unknown as ItemRecord[];
+      .all(owned.category.id)) as unknown as ItemRecord[];
 
     const insertItem = db.prepare(`
       INSERT INTO items (id, category_id, name, description, price, image_url, is_veg, is_available, sort_order)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const item of items) {
-      insertItem.run(
+      await insertItem.run(
         crypto.randomUUID(),
         newCatId,
         item.name,
         item.description,
         item.price,
         item.image_url,
-        item.is_veg,
-        item.is_available,
+        Boolean(item.is_veg),
+        Boolean(item.is_available),
         item.sort_order
       );
     }
 
-    const newCat = db
+    const newCat = await db
       .prepare("SELECT * FROM categories WHERE id = ?")
       .get(newCatId);
     return ok({ category: newCat }, 201);
   }
 
   if (parsed.data.name) {
-    db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(
+    await db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(
       parsed.data.name,
       owned.category.id
     );
   }
 
-  const updated = db
+  const updated = await db
     .prepare("SELECT * FROM categories WHERE id = ?")
     .get(owned.category.id);
   return ok({ category: updated });
@@ -99,10 +101,10 @@ export async function DELETE(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertCategoryOwnership(id, user.id);
+  const owned = await assertCategoryOwnership(id, user.id);
   if (!owned) return fail("Category not found.", 404);
 
   const db = getDb();
-  db.prepare("DELETE FROM categories WHERE id = ?").run(owned.category.id);
+  await db.prepare("DELETE FROM categories WHERE id = ?").run(owned.category.id);
   return ok({ message: "Category deleted." });
 }

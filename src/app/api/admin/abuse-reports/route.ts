@@ -9,14 +9,14 @@ import { menuCache } from "@/lib/cache";
 import type { RestaurantRecord } from "@/types/menu";
 
 export async function GET() {
-  ensureSeeded();
+  await ensureSeeded();
   const admin = await getCurrentUser();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
 
   const db = getDb();
-  const reports = db
+  const reports = await db
     .prepare(
       `SELECT ar.*, r.name as restaurant_name, r.slug as restaurant_slug, r.status as restaurant_status
        FROM abuse_reports ar
@@ -47,23 +47,23 @@ export async function PATCH(req: NextRequest) {
   }
 
   const db = getDb();
-  const report = db
+  const report = (await db
     .prepare("SELECT * FROM abuse_reports WHERE id = ?")
-    .get(parsed.data.reportId) as
+    .get(parsed.data.reportId)) as
     | { id: string; restaurant_id: string; reason: string }
     | undefined;
   if (!report) return fail("Report not found.", 404);
 
-  const restaurant = db
+  const restaurant = (await db
     .prepare("SELECT * FROM restaurants WHERE id = ?")
-    .get(report.restaurant_id) as RestaurantRecord | undefined;
+    .get(report.restaurant_id)) as RestaurantRecord | undefined;
 
   if (parsed.data.action === "suspend_restaurant" && restaurant) {
-    db.prepare(
+    await db.prepare(
       "UPDATE restaurants SET status = 'suspended', review_notes = ?, updated_at = datetime('now') WHERE id = ?"
     ).run(parsed.data.notes || `Suspended due to abuse report: ${report.reason}`, restaurant.id);
 
-    writeRestaurantStatusHistory({
+    await writeRestaurantStatusHistory({
       restaurantId: restaurant.id,
       fromStatus: restaurant.status,
       toStatus: "suspended",
@@ -72,18 +72,18 @@ export async function PATCH(req: NextRequest) {
     });
     menuCache.invalidateRestaurant(restaurant.slug, restaurant.short_code);
   } else if (parsed.data.action === "unpublish_menus" && restaurant) {
-    db.prepare(
+    await db.prepare(
       "UPDATE menus SET status = 'draft', updated_at = datetime('now') WHERE restaurant_id = ?"
     ).run(restaurant.id);
     menuCache.invalidateRestaurant(restaurant.slug, restaurant.short_code);
   }
 
   const nextStatus = parsed.data.action === "dismiss" ? "dismissed" : "resolved";
-  db.prepare(
+  await db.prepare(
     "UPDATE abuse_reports SET status = ?, resolution_notes = ?, resolved_at = datetime('now') WHERE id = ?"
   ).run(nextStatus, parsed.data.notes || parsed.data.action, report.id);
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: admin.id,
     actorEmail: admin.email,
     action: `abuse_report.${parsed.data.action}`,

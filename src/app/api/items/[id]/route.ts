@@ -31,7 +31,7 @@ export async function PATCH(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertItemOwnership(id, user.id);
+  const owned = await assertItemOwnership(id, user.id);
   if (!owned) return fail("Item not found.", 404);
 
   const body = await req.json();
@@ -44,15 +44,17 @@ export async function PATCH(
 
   if (parsed.data.duplicate) {
     const newId = crypto.randomUUID();
-    const maxOrder = (
-      db
-        .prepare(
-          "SELECT COALESCE(MAX(sort_order), 0) as m FROM items WHERE category_id = ?"
-        )
-        .get(owned.item.category_id) as { m: number }
-    ).m;
+    const maxOrder = Number(
+      ((
+        await db
+          .prepare(
+            "SELECT COALESCE(MAX(sort_order), 0) as m FROM items WHERE category_id = ?"
+          )
+          .get(owned.item.category_id)
+      ) as { m: number | string } | undefined)?.m ?? 0
+    );
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO items (
         id, category_id, name, description, price, image_url, is_veg, is_available, sort_order
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -63,11 +65,11 @@ export async function PATCH(
       owned.item.description,
       owned.item.price,
       owned.item.image_url,
-      owned.item.is_veg,
-      owned.item.is_available,
+      Boolean(owned.item.is_veg),
+      Boolean(owned.item.is_available),
       maxOrder + 1
     );
-    const copy = db.prepare("SELECT * FROM items WHERE id = ?").get(newId);
+    const copy = await db.prepare("SELECT * FROM items WHERE id = ?").get(newId);
     return ok({ item: copy }, 201);
   }
 
@@ -82,7 +84,7 @@ export async function PATCH(
 
   let nextCategoryId = owned.item.category_id;
   if (parsed.data.category_id && parsed.data.category_id !== owned.item.category_id) {
-    const targetCat = assertCategoryOwnership(parsed.data.category_id, user.id);
+    const targetCat = await assertCategoryOwnership(parsed.data.category_id, user.id);
     if (!targetCat || targetCat.menu.id !== owned.menu.id) {
       return fail("Target category not found in this menu.", 400);
     }
@@ -94,7 +96,12 @@ export async function PATCH(
       ? sanitizeImageUrl(parsed.data.image_url)
       : owned.item.image_url;
 
-  db.prepare(`
+  const nextVeg =
+    parsed.data.is_veg !== undefined ? Boolean(parsed.data.is_veg) : Boolean(owned.item.is_veg);
+  const nextAvailable =
+    parsed.data.is_available !== undefined ? Boolean(parsed.data.is_available) : Boolean(owned.item.is_available);
+
+  await db.prepare(`
     UPDATE items
     SET category_id = ?, name = ?, description = ?, price = ?, image_url = ?,
         is_veg = ?, is_available = ?
@@ -105,20 +112,12 @@ export async function PATCH(
     parsed.data.description ?? owned.item.description,
     nextPrice,
     nextImg,
-    parsed.data.is_veg !== undefined
-      ? parsed.data.is_veg
-        ? 1
-        : 0
-      : owned.item.is_veg,
-    parsed.data.is_available !== undefined
-      ? parsed.data.is_available
-        ? 1
-        : 0
-      : owned.item.is_available,
+    nextVeg,
+    nextAvailable,
     owned.item.id
   );
 
-  const updated = db
+  const updated = await db
     .prepare("SELECT * FROM items WHERE id = ?")
     .get(owned.item.id);
   return ok({ item: updated });
@@ -132,10 +131,10 @@ export async function DELETE(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertItemOwnership(id, user.id);
+  const owned = await assertItemOwnership(id, user.id);
   if (!owned) return fail("Item not found.", 404);
 
   const db = getDb();
-  db.prepare("DELETE FROM items WHERE id = ?").run(owned.item.id);
+  await db.prepare("DELETE FROM items WHERE id = ?").run(owned.item.id);
   return ok({ message: "Item deleted." });
 }

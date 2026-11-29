@@ -25,7 +25,7 @@ export async function PUT(
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
 
-  const owned = assertMenuOwnership(id, user.id);
+  const owned = await assertMenuOwnership(id, user.id);
   if (!owned) return fail("Menu not found.", 404);
 
   const body = await req.json();
@@ -44,7 +44,7 @@ export async function PUT(
 
   for (const entry of parsed.data.entries) {
     if (!entry.translatedName) continue;
-    upsert.run(
+    await upsert.run(
       crypto.randomUUID(),
       owned.menu.id,
       parsed.data.language,
@@ -58,13 +58,16 @@ export async function PUT(
   // Ensure language is registered in menu.available_languages
   let langs: string[] = [owned.menu.language || "en"];
   try {
-    langs = JSON.parse(owned.menu.available_languages) as string[];
+    langs =
+      typeof owned.menu.available_languages === "string"
+        ? (JSON.parse(owned.menu.available_languages) as string[])
+        : (owned.menu.available_languages as string[]);
   } catch {
     // ignore
   }
   if (!langs.includes(parsed.data.language)) {
     langs.push(parsed.data.language);
-    db.prepare("UPDATE menus SET available_languages = ? WHERE id = ?").run(
+    await db.prepare("UPDATE menus SET available_languages = ? WHERE id = ?").run(
       JSON.stringify(langs),
       owned.menu.id
     );

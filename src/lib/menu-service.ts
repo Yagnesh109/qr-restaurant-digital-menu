@@ -145,6 +145,30 @@ export async function publishMenu(menuId: string): Promise<PublishedMenuSnapshot
   return snapshot;
 }
 
+/**
+ * Rebuilds the live published snapshot and invalidates cache whenever an
+ * already-published menu is edited, so existing QR codes always show latest data.
+ */
+export async function syncPublishedMenuIfLive(menuId: string): Promise<void> {
+  const db = getDb();
+  const row = (await db
+    .prepare("SELECT status FROM menus WHERE id = ?")
+    .get(menuId)) as { status: string } | undefined;
+  if (row?.status === "published") {
+    await publishMenu(menuId);
+  }
+}
+
+export async function syncPublishedRestaurantMenus(restaurantId: string): Promise<void> {
+  const db = getDb();
+  const rows = (await db
+    .prepare("SELECT id FROM menus WHERE restaurant_id = ? AND status = 'published'")
+    .all(restaurantId)) as Array<{ id: string }>;
+  for (const row of rows) {
+    await publishMenu(row.id);
+  }
+}
+
 export async function unpublishMenu(menuId: string): Promise<void> {
   const db = getDb();
   const row = (await db

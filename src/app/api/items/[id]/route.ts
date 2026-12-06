@@ -9,6 +9,7 @@ import {
   getCurrentUser,
 } from "@/lib/auth";
 import { parsePriceToSmallestUnit } from "@/lib/currency";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import { sanitizeImageUrl } from "@/lib/validation";
 
 const patchItemSchema = z.object({
@@ -69,6 +70,7 @@ export async function PATCH(
       Boolean(owned.item.is_available),
       maxOrder + 1
     );
+    await syncPublishedMenuIfLive(owned.menu.id);
     const copy = await db.prepare("SELECT * FROM items WHERE id = ?").get(newId);
     return ok({ item: copy }, 201);
   }
@@ -117,6 +119,8 @@ export async function PATCH(
     owned.item.id
   );
 
+  await syncPublishedMenuIfLive(owned.menu.id);
+
   const updated = await db
     .prepare("SELECT * FROM items WHERE id = ?")
     .get(owned.item.id);
@@ -136,5 +140,6 @@ export async function DELETE(
 
   const db = getDb();
   await db.prepare("DELETE FROM items WHERE id = ?").run(owned.item.id);
+  await syncPublishedMenuIfLive(owned.menu.id);
   return ok({ message: "Item deleted." });
 }

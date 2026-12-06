@@ -46,7 +46,10 @@ export const menuCache = {
       store.delete(`public:code:${shortCode}`);
     }
     for (const k of Array.from(store.keys())) {
-      if (k.startsWith(`public:slug:${slug}:`)) {
+      if (
+        k.startsWith(`public:slug:${slug}:`) ||
+        (shortCode && k.startsWith(`public:code:${shortCode}:`))
+      ) {
         store.delete(k);
       }
     }

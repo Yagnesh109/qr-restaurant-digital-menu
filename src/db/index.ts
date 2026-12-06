@@ -329,23 +329,26 @@ export function getDb(): AppDb {
   const sqliteSync = new DatabaseSync(configured);
   sqliteSync.exec(SQLITE_SCHEMA);
 
+  const bindSqlite = (params: any[]) =>
+    params.map((p) => (typeof p === "boolean" ? (p ? 1 : 0) : p === undefined ? null : p));
+
   const sqliteDb: AppDb = {
     isPostgres: false,
     async query<T = any>(sql: string, params: any[] = []): Promise<T[]> {
       const stmt = sqliteSync.prepare(sql);
-      return stmt.all(...params) as T[];
+      return stmt.all(...bindSqlite(params)) as T[];
     },
     prepare(sql: string): PreparedQuery {
       const stmt = sqliteSync.prepare(sql);
       return {
         async all<T = any>(...params: any[]): Promise<T[]> {
-          return stmt.all(...params) as T[];
+          return stmt.all(...bindSqlite(params)) as T[];
         },
         async get<T = any>(...params: any[]): Promise<T | undefined> {
-          return stmt.get(...params) as T | undefined;
+          return stmt.get(...bindSqlite(params)) as T | undefined;
         },
         async run(...params: any[]): Promise<{ changes: number }> {
-          const res = stmt.run(...params);
+          const res = stmt.run(...bindSqlite(params));
           return { changes: Number(res.changes) };
         },
       };

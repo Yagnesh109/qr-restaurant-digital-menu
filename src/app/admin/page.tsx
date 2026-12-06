@@ -17,6 +17,7 @@ import {
   BarChart3,
   ExternalLink,
   Plus,
+  X,
 } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -273,7 +274,7 @@ export default function AdminDashboardPage() {
         isAdmin={true}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <main className="w-full px-4 py-8 sm:px-6 lg:px-8">
         {toast && (
           <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
             {toast}
@@ -363,12 +364,8 @@ export default function AdminDashboardPage() {
 
         {/* RESTAURANTS & APPROVAL QUEUE */}
         {tab === "restaurants" && (
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
-            <div
-              className={
-                selectedRestaurant ? "lg:col-span-7" : "lg:col-span-12"
-              }
-            >
+          <div className="mt-6">
+            <div>
               <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200 bg-white p-4">
                 <div className="flex flex-1 items-center gap-2 rounded-xl border border-stone-200 px-3 py-2">
                   <Search className="h-4 w-4 text-stone-400" />
@@ -445,20 +442,37 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Review Drawer / Panel (FR-AD-04, FR-AD-05, FR-AD-07) */}
+            {/* Review Modal (FR-AD-04, FR-AD-05, FR-AD-07) */}
             {selectedRestaurant && (
-              <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm lg:col-span-5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-extrabold">
-                      {selectedRestaurant.name}
-                    </h2>
-                    <p className="font-mono text-xs text-stone-500">
-                      /m/{selectedRestaurant.slug} · {selectedRestaurant.currency}
-                    </p>
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+                onClick={() => setSelectedRestaurant(null)}
+              >
+                <div
+                  className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-lg font-extrabold text-stone-900">
+                          {selectedRestaurant.name}
+                        </h2>
+                        <StatusBadge status={selectedRestaurant.status} />
+                      </div>
+                      <p className="mt-0.5 font-mono text-xs text-stone-500">
+                        /m/{selectedRestaurant.slug} · {selectedRestaurant.currency}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRestaurant(null)}
+                      aria-label="Close review modal"
+                      className="rounded-xl p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
                   </div>
-                  <StatusBadge status={selectedRestaurant.status} />
-                </div>
 
                 <div className="mt-4 space-y-2 rounded-2xl bg-stone-50 p-4 text-xs">
                   <p>
@@ -579,6 +593,7 @@ export default function AdminDashboardPage() {
                       </div>
                     ))}
                   </div>
+                </div>
                 </div>
               </div>
             )}

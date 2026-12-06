@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
 import { menuCache } from "@/lib/cache";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import { parseThemeSettings } from "@/lib/theme";
 import type { CategoryRecord, ItemRecord, ThemeRecord } from "@/types/menu";
 
@@ -94,6 +95,8 @@ export async function PATCH(
   await db.prepare(
     "UPDATE menus SET name = ?, language = ?, available_languages = ?, updated_at = datetime('now') WHERE id = ?"
   ).run(nextName, nextLang, nextLangs, owned.menu.id);
+
+  await syncPublishedMenuIfLive(owned.menu.id);
 
   const updated = await db
     .prepare("SELECT * FROM menus WHERE id = ?")

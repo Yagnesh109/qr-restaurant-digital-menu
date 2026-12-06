@@ -46,21 +46,76 @@ function findLanIpv4Address(): string | null {
   return candidates[0]?.address ?? null;
 }
 
+function isLocalHost(hostOrUrl: string): boolean {
+  const lower = hostOrUrl.toLowerCase();
+  return (
+    lower.includes("localhost") ||
+    lower.includes("127.0.0.1") ||
+    lower.includes("0.0.0.0")
+  );
+}
+
 /**
- * Resolves a phone-scannable base URL for QR codes.
- * When accessed via localhost during local dev, swaps localhost for the laptop's active LAN/Wi-Fi IP
- * so phones on the same Wi-Fi can open the menu directly.
+ * Extracts the public origin from proxy headers (Render, Vercel, Nginx, etc.)
+ * before falling back to nextUrl.origin.
  */
-export function resolveQrBaseUrl(requestOrigin?: string): string {
-  const configured = process.env.APP_BASE_URL?.trim();
-  if (configured && !configured.includes("localhost") && !configured.includes("127.0.0.1")) {
-    return configured.replace(/\/$/, "");
+export function resolveRequestOrigin(req: {
+  headers: { get(name: string): string | null };
+  nextUrl: { origin: string; protocol: string };
+}): string {
+  const forwardedHost = req.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+
+  if (forwardedHost && !isLocalHost(forwardedHost)) {
+    const proto = forwardedProto || "https";
+    return `${proto}://${forwardedHost}`;
   }
 
-  const origin = (requestOrigin || configured || "http://localhost:3000").replace(/\/$/, "");
+  const host = req.headers.get("host")?.split(",")[0]?.trim();
+  if (host && !isLocalHost(host)) {
+    const proto =
+      forwardedProto ||
+      (req.nextUrl.protocol ? req.nextUrl.protocol.replace(/:$/, "") : "https");
+    return `${proto}://${host}`;
+  }
+
+  return req.nextUrl.origin;
+}
+
+/**
+ * Resolves a phone-scannable base URL for QR codes.
+ * Uses deployed public URL (APP_BASE_URL, proxy origin, RENDER_EXTERNAL_URL, VERCEL_URL),
+ * and during local dev swaps localhost for the laptop's active LAN/Wi-Fi IP.
+ */
+export function resolveQrBaseUrl(requestOrigin?: string): string {
+  const explicitAppUrl =
+    process.env.APP_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (explicitAppUrl && !isLocalHost(explicitAppUrl)) {
+    return explicitAppUrl.replace(/\/$/, "");
+  }
+
+  if (requestOrigin && !isLocalHost(requestOrigin)) {
+    return requestOrigin.replace(/\/$/, "");
+  }
+
+  const platformFallback =
+    process.env.RENDER_EXTERNAL_URL?.trim() ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL.trim()}` : "");
+  if (platformFallback && !isLocalHost(platformFallback)) {
+    return platformFallback.replace(/\/$/, "");
+  }
+
+  const origin = (requestOrigin || explicitAppUrl || "http://localhost:3000").replace(/\/$/, "");
   try {
     const parsed = new URL(origin);
-    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+    if (isLocalHost(parsed.hostname)) {
       const lanIp = findLanIpv4Address();
       if (lanIp) {
         parsed.hostname = lanIp;
@@ -168,18 +223,24 @@ export async function generateQrAssets(params: {
     };
   }
 
-  const dir = ensureQrDir();
   const svgFilename = `${params.qrId}.svg`;
   const pngFilename = `${params.qrId}.png`;
 
-  fs.writeFileSync(path.join(dir, svgFilename), svgString, "utf-8");
-  fs.writeFileSync(path.join(dir, pngFilename), pngBuffer);
+  if (!process.env.VERCEL) {
+    try {
+      const dir = ensureQrDir();
+      fs.writeFileSync(path.join(dir, svgFilename), svgString, "utf-8");
+      fs.writeFileSync(path.join(dir, pngFilename), pngBuffer);
+    } catch {
+      // Ignore read-only filesystem errors in serverless environments (e.g. Vercel)
+    }
+  }
 
   return {
     svgString,
     pngBuffer,
-    pngUrl: `/uploads/qr/${pngFilename}`,
-    svgUrl: `/uploads/qr/${svgFilename}`,
+    pngUrl: `/api/qr/${params.qrId}/download?format=png`,
+    svgUrl: `/api/qr/${params.qrId}/download?format=svg`,
   };
 }
 

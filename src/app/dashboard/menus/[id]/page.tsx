@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUp,
@@ -13,9 +13,6 @@ import {
   Upload,
   CheckCircle2,
   AlertTriangle,
-  Globe,
-  FileSpreadsheet,
-  Palette,
   Utensils,
   Smartphone,
   ExternalLink,
@@ -23,11 +20,14 @@ import {
   Eye,
   EyeOff,
   Save,
+  LogOut,
+  Palette,
+  X,
 } from "lucide-react";
-import { DashboardHeader } from "@/components/DashboardHeader";
 import { PublicMenuRenderer } from "@/components/PublicMenuRenderer";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatPrice } from "@/lib/currency";
+import { restaurantUrl } from "@/lib/url-mask";
 import {
   CURATED_FONTS,
   DEFAULT_THEME_SETTINGS,
@@ -89,9 +89,10 @@ function MenuBuilderContent() {
   const [translations, setTranslations] = useState<TranslationRow[]>([]);
 
   const [tab, setTab] = useState<
-    "builder" | "theme" | "import" | "languages"
+    "builder" | "theme" | "import"
   >(initialTab);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +100,12 @@ function MenuBuilderContent() {
 
   // Builder inputs
   const [newCatName, setNewCatName] = useState("");
+  const [renameCatTarget, setRenameCatTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [renameCatValue, setRenameCatValue] = useState("");
+  const [deleteCatId, setDeleteCatId] = useState<string | null>(null);
   const [addingItemCatId, setAddingItemCatId] = useState<string | null>(null);
   const [itemForm, setItemForm] = useState({
     name: "",
@@ -117,15 +124,12 @@ function MenuBuilderContent() {
   const [importMode, setImportMode] = useState<"append" | "replace">("append");
   const [importing, setImporting] = useState(false);
 
-  // Translation state
-  const [targetLang, setTargetLang] = useState("hi");
-  const [langDrafts, setLangDrafts] = useState<
-    Record<string, { name: string; description: string }>
-  >({});
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4500);
   };
 
   const loadMenu = useCallback(async () => {
@@ -147,18 +151,21 @@ function MenuBuilderContent() {
     setTheme(data.theme?.parsedSettings || DEFAULT_THEME_SETTINGS);
     setTranslations(data.translations || []);
     setUnsavedTheme(false);
-
-    const tplRes = await fetch("/api/templates");
-    if (tplRes.ok) {
-      const tplData = await tplRes.json();
-      setTemplates(tplData.templates || []);
-    }
     setLoading(false);
   }, [menuId, router]);
 
   useEffect(() => {
     loadMenu();
   }, [loadMenu]);
+
+  useEffect(() => {
+    fetch("/api/templates")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((tplData) => {
+        if (tplData?.templates) setTemplates(tplData.templates);
+      })
+      .catch(() => {});
+  }, []);
 
   // Warn before leaving if theme changes aren't saved (FR-MB-09)
   useEffect(() => {
@@ -171,20 +178,6 @@ function MenuBuilderContent() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [unsavedTheme]);
-
-  // Sync translation draft inputs when switching target language
-  useEffect(() => {
-    const map: Record<string, { name: string; description: string }> = {};
-    for (const row of translations) {
-      if (row.language === targetLang) {
-        map[`${row.entity_type}:${row.entity_id}`] = {
-          name: row.translated_name,
-          description: row.translated_description || "",
-        };
-      }
-    }
-    setLangDrafts(map);
-  }, [targetLang, translations]);
 
   // Live preview snapshot constructed directly from current draft state (FR-TP-05, FR-TC-03)
   const previewSnapshot: PublishedMenuSnapshot | null = useMemo(() => {
@@ -209,13 +202,7 @@ function MenuBuilderContent() {
 
     let langs = [menu.language || "en"];
     try {
-      const parsedLangs =
-        typeof menu.available_languages === "string"
-          ? (JSON.parse(menu.available_languages) as string[])
-          : (menu.available_languages as unknown as string[]);
-      if (Array.isArray(parsedLangs) && parsedLangs.length > 0) {
-        langs = parsedLangs;
-      }
+      langs = JSON.parse(menu.available_languages) as string[];
     } catch {
       // ignore
     }
@@ -272,15 +259,27 @@ function MenuBuilderContent() {
     }
   };
 
-  const handleRenameCategory = async (catId: string, currentName: string) => {
-    const next = window.prompt("Rename category:", currentName);
-    if (!next || next.trim() === currentName) return;
-    await fetch(`/api/categories/${catId}`, {
+  const handleRenameCategory = (catId: string, currentName: string) => {
+    setRenameCatTarget({ id: catId, name: currentName });
+    setRenameCatValue(currentName);
+  };
+
+  const submitRenameCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renameCatTarget) return;
+    const trimmed = renameCatValue.trim();
+    if (!trimmed || trimmed === renameCatTarget.name) {
+      setRenameCatTarget(null);
+      return;
+    }
+    await fetch(`/api/categories/${renameCatTarget.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: next.trim() }),
+      body: JSON.stringify({ name: trimmed }),
     });
+    setRenameCatTarget(null);
     await loadMenu();
+    notify("Category renamed.");
   };
 
   const handleDuplicateCategory = async (catId: string) => {
@@ -293,10 +292,16 @@ function MenuBuilderContent() {
     notify("Category duplicated.");
   };
 
-  const handleDeleteCategory = async (catId: string) => {
-    if (!window.confirm("Delete this category and all its items?")) return;
-    await fetch(`/api/categories/${catId}`, { method: "DELETE" });
+  const handleDeleteCategory = (catId: string) => {
+    setDeleteCatId(catId);
+  };
+
+  const confirmDeleteCategory = async () => {
+    if (!deleteCatId) return;
+    await fetch(`/api/categories/${deleteCatId}`, { method: "DELETE" });
+    setDeleteCatId(null);
     await loadMenu();
+    notify("Category deleted.");
   };
 
   const handleMoveCategory = async (index: number, dir: -1 | 1) => {
@@ -367,12 +372,19 @@ function MenuBuilderContent() {
   };
 
   const handleToggleAvailability = async (item: ItemRecord) => {
-    await fetch(`/api/items/${item.id}`, {
+    const res = await fetch(`/api/items/${item.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_available: !item.is_available }),
     });
-    await loadMenu();
+    if (res.ok) {
+      await loadMenu();
+      notify(
+        item.is_available
+          ? `"${item.name}" marked unavailable.`
+          : `"${item.name}" marked available.`
+      );
+    }
   };
 
   const handleDuplicateItem = async (itemId: string) => {
@@ -386,8 +398,11 @@ function MenuBuilderContent() {
   };
 
   const handleDeleteItem = async (itemId: string) => {
-    await fetch(`/api/items/${itemId}`, { method: "DELETE" });
-    await loadMenu();
+    const res = await fetch(`/api/items/${itemId}`, { method: "DELETE" });
+    if (res.ok) {
+      await loadMenu();
+      notify("Dish deleted.");
+    }
   };
 
   const handleDropItemIntoCategory = async (targetCategoryId: string) => {
@@ -500,6 +515,7 @@ function MenuBuilderContent() {
       }
     } finally {
       setImporting(false);
+      e.target.value = "";
     }
   };
 
@@ -529,52 +545,15 @@ function MenuBuilderContent() {
     }
   };
 
-  // Translations save
-  const handleSaveTranslations = async () => {
-    const entries: Array<{
-      entityType: "category" | "item";
-      entityId: string;
-      translatedName: string;
-      translatedDescription?: string;
-    }> = [];
-
-    for (const c of categories) {
-      const draft = langDrafts[`category:${c.id}`];
-      if (draft?.name.trim()) {
-        entries.push({
-          entityType: "category",
-          entityId: c.id,
-          translatedName: draft.name.trim(),
-        });
-      }
-    }
-    for (const i of items) {
-      const draft = langDrafts[`item:${i.id}`];
-      if (draft?.name.trim()) {
-        entries.push({
-          entityType: "item",
-          entityId: i.id,
-          translatedName: draft.name.trim(),
-          translatedDescription: draft.description.trim(),
-        });
-      }
-    }
-
-    const res = await fetch(`/api/menus/${menuId}/translations`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ language: targetLang, entries }),
-    });
-    if (res.ok) {
-      await loadMenu();
-      notify(`Saved ${targetLang.toUpperCase()} translations.`);
-    }
-  };
-
   const contrastRatio = getContrastRatio(
     theme.textColor,
     theme.backgroundColor
   );
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/auth/login");
+  };
 
   if (loading) {
     return (
@@ -597,28 +576,22 @@ function MenuBuilderContent() {
 
   return (
     <div className="min-h-screen bg-stone-100">
-      <DashboardHeader title="MenuPulse Builder" />
-
-      {/* Top Sticky Action Bar */}
-      <div className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      {/* Single Unified Sticky Navbar */}
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur-md sm:px-6 lg:px-8">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
-              href={`/dashboard/restaurants/${restaurant.id}`}
-              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+              href="/dashboard"
+              className="text-base font-extrabold tracking-tight text-stone-900"
             >
-              <ArrowLeft className="h-3.5 w-3.5" /> {restaurant.name}
+              MenuPulse
             </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold text-stone-900">
-                  {menu.name}
-                </h1>
-                <StatusBadge status={menu.status} />
-              </div>
-              <p className="text-[11px] text-stone-500">
-                Draft edits never affect live diners until you click Publish Live
-              </p>
+            <span className="text-stone-300">|</span>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-extrabold text-stone-900">
+                {menu.name}
+              </h1>
+              <StatusBadge status={menu.status} />
             </div>
           </div>
 
@@ -659,47 +632,104 @@ function MenuBuilderContent() {
               <CheckCircle2 className="h-4 w-4" />
               {menu.status === "published" ? "Publish Updates Live" : "Publish Live"}
             </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
-      </div>
+      </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="w-full px-4 py-6 sm:px-6 lg:px-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <Link
+            href={restaurantUrl(restaurant.id)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
+          </Link>
+          <button
+            type="button"
+            onClick={() => setTemplateModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+          >
+            <Palette className="h-3.5 w-3.5 text-brand-600" />
+            Change Template
+          </button>
+        </div>
+
         {toast && (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-            {toast}
+          <div className="fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-emerald-200 bg-white p-4 text-xs shadow-2xl">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <div className="min-w-0 flex-1">
+              <p className="font-extrabold text-stone-900">{toast}</p>
+              <p className="mt-0.5 text-[11px] text-stone-500">
+                {menu.status === "published"
+                  ? "Live QR menu updated automatically."
+                  : "Menu is in Draft — click Publish Live to make changes visible."}
+              </p>
+              {menu.status !== "published" && (
+                <button
+                  type="button"
+                  onClick={handlePublish}
+                  className="mt-2 rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-brand-700"
+                >
+                  Publish Live
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-stone-400 hover:text-stone-700"
+              aria-label="Dismiss notification"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-700">
-            {error}
+          <div className="fixed bottom-5 left-5 z-50 flex max-w-sm items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700 shadow-xl">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="ml-2 text-red-400 hover:text-red-700"
+              aria-label="Dismiss error"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* LEFT WORKSPACE */}
           <div className="space-y-5 lg:col-span-7 xl:col-span-8">
-            {/* Builder Sub-Tabs */}
-            <div className="flex flex-wrap gap-2">
+            {/* Workspace Tab Switcher */}
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white p-2">
               {(
                 [
-                  { id: "builder", label: "Categories & Items", icon: Utensils },
-                  { id: "theme", label: "Templates & Theme", icon: Palette },
-                  { id: "import", label: "CSV / Excel Import", icon: FileSpreadsheet },
-                  { id: "languages", label: "Multi-Language", icon: Globe },
+                  { id: "builder", label: "Dishes & Categories" },
+                  { id: "import", label: "Bulk Import (CSV / Excel)" },
+                  { id: "theme", label: "Theme & Layout" },
                 ] as const
-              ).map((t) => (
+              ).map((item) => (
                 <button
-                  key={t.id}
+                  key={item.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                    tab === t.id
-                      ? "bg-stone-900 text-white"
-                      : "bg-white text-stone-700 hover:bg-stone-200/60"
+                  onClick={() => setTab(item.id)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                    tab === item.id
+                      ? "bg-stone-900 text-white shadow-sm"
+                      : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
                   }`}
                 >
-                  <t.icon className="h-3.5 w-3.5" />
-                  {t.label}
+                  {item.label}
                 </button>
               ))}
             </div>
@@ -726,6 +756,14 @@ function MenuBuilderContent() {
                       <Plus className="h-3.5 w-3.5" /> Add Category
                     </button>
                   </form>
+                  <button
+                    type="button"
+                    onClick={() => setTab("import")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100"
+                  >
+                    <Upload className="h-3.5 w-3.5 text-brand-600" />
+                    Bulk CSV / Excel
+                  </button>
 
                   {selectedItemIds.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs">
@@ -871,7 +909,7 @@ function MenuBuilderContent() {
                                     <p className="truncate text-sm font-bold text-stone-900">
                                       {item.name}
                                     </p>
-                                    <span className="text-xs font-extrabold text-brand-700">
+                                    <span className="font-sans text-sm font-bold tabular-nums text-brand-700">
                                       {formatPrice(
                                         item.price,
                                         restaurant.currency as CurrencyCode
@@ -1487,124 +1525,6 @@ function MenuBuilderContent() {
                 )}
               </div>
             )}
-
-            {/* TAB 4: MULTI-LANGUAGE TRANSLATIONS (FR-ML-01..04) */}
-            {tab === "languages" && (
-              <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-extrabold">
-                      Multi-Language Menu Translations
-                    </h2>
-                    <p className="text-xs text-stone-500">
-                      Missing translations automatically fall back to your default
-                      language ({menu.language.toUpperCase()}).
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={targetLang}
-                      onChange={(e) => setTargetLang(e.target.value)}
-                      className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-bold"
-                    >
-                      <option value="hi">Hindi (हिन्दी)</option>
-                      <option value="es">Spanish (Español)</option>
-                      <option value="fr">French (Français)</option>
-                      <option value="ar">Arabic (العربية · RTL)</option>
-                      <option value="ur">Urdu (اردو · RTL)</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={handleSaveTranslations}
-                      className="rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white"
-                    >
-                      Save Translations
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-5 space-y-5">
-                  {categories.map((c) => {
-                    const cKey = `category:${c.id}`;
-                    const cVal = langDrafts[cKey] || { name: "", description: "" };
-                    const catItems = items.filter((i) => i.category_id === c.id);
-                    return (
-                      <div
-                        key={c.id}
-                        className="rounded-2xl border border-stone-200 p-4"
-                      >
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <div className="text-xs font-bold text-stone-500">
-                            Category: <span className="text-stone-900">{c.name}</span>
-                          </div>
-                          <input
-                            value={cVal.name}
-                            onChange={(e) =>
-                              setLangDrafts((prev) => ({
-                                ...prev,
-                                [cKey]: { ...cVal, name: e.target.value },
-                              }))
-                            }
-                            placeholder={`Translated category (${targetLang.toUpperCase()})`}
-                            className="rounded-xl border border-stone-200 px-3 py-1.5 text-sm"
-                          />
-                        </div>
-
-                        <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
-                          {catItems.map((i) => {
-                            const iKey = `item:${i.id}`;
-                            const iVal = langDrafts[iKey] || {
-                              name: "",
-                              description: "",
-                            };
-                            return (
-                              <div
-                                key={i.id}
-                                className="grid gap-2 rounded-xl bg-stone-50 p-2.5 sm:grid-cols-3"
-                              >
-                                <div className="text-xs">
-                                  <p className="font-bold text-stone-800">
-                                    {i.name}
-                                  </p>
-                                  <p className="line-clamp-1 text-stone-500">
-                                    {i.description}
-                                  </p>
-                                </div>
-                                <input
-                                  value={iVal.name}
-                                  onChange={(e) =>
-                                    setLangDrafts((prev) => ({
-                                      ...prev,
-                                      [iKey]: { ...iVal, name: e.target.value },
-                                    }))
-                                  }
-                                  placeholder="Translated name"
-                                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                                />
-                                <input
-                                  value={iVal.description}
-                                  onChange={(e) =>
-                                    setLangDrafts((prev) => ({
-                                      ...prev,
-                                      [iKey]: {
-                                        ...iVal,
-                                        description: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder="Translated description"
-                                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* RIGHT: LIVE PHONE PREVIEW (FR-TP-05, FR-TC-03) */}
@@ -1614,16 +1534,9 @@ function MenuBuilderContent() {
             } lg:col-span-5 xl:col-span-4`}
           >
             <div className="sticky top-20">
-              <div className="mb-2 flex items-center justify-between px-1 text-xs font-bold text-stone-600">
-                <span className="flex items-center gap-1.5">
-                  <Smartphone className="h-4 w-4 text-brand-600" />
-                  Live Phone Preview (Draft)
-                </span>
-                <span>375 px</span>
-              </div>
               <div className="mx-auto w-full max-w-[360px] rounded-[2.5rem] border-[8px] border-stone-900 bg-stone-900 p-2 shadow-2xl">
                 <div className="mx-auto mb-2 h-1.5 w-16 rounded-full bg-stone-700" />
-                <div className="h-[620px] overflow-y-auto rounded-[1.85rem] bg-white">
+                <div className="no-scrollbar h-[620px] overflow-y-auto rounded-[1.85rem] bg-white">
                   {previewSnapshot && (
                     <PublicMenuRenderer
                       snapshot={previewSnapshot}
@@ -1635,6 +1548,155 @@ function MenuBuilderContent() {
             </div>
           </div>
         </div>
+        {templateModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+            onClick={() => setTemplateModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-extrabold text-stone-900">
+                    Change Menu Template
+                  </h3>
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    Pick a template design below to update your draft menu style.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTemplateModalOpen(false)}
+                  aria-label="Close template modal"
+                  className="rounded-xl p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {templates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={async () => {
+                      await handleApplyTemplate(tpl.id);
+                      setTemplateModalOpen(false);
+                    }}
+                    className="rounded-2xl border border-stone-200 p-4 text-left transition hover:border-brand-500 hover:bg-brand-50/30"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-extrabold text-stone-900">
+                        {tpl.name}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <span
+                          className="h-3.5 w-3.5 rounded-full border border-black/10"
+                          style={{
+                            backgroundColor: tpl.settings.backgroundColor,
+                          }}
+                        />
+                        <span
+                          className="h-3.5 w-3.5 rounded-full"
+                          style={{ backgroundColor: tpl.settings.primaryColor }}
+                        />
+                        <span
+                          className="h-3.5 w-3.5 rounded-full"
+                          style={{
+                            backgroundColor: tpl.settings.secondaryColor,
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <p className="mt-1 text-[11px] font-semibold text-brand-700">
+                      {tpl.category_tag} · {tpl.settings.mode} ·{" "}
+                      {tpl.settings.layout}
+                    </p>
+                    <p className="mt-1 text-xs text-stone-500">
+                      {tpl.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {renameCatTarget && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+            onClick={() => setRenameCatTarget(null)}
+          >
+            <form
+              onSubmit={submitRenameCategory}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+            >
+              <h3 className="text-lg font-extrabold text-stone-900">
+                Rename Category
+              </h3>
+              <input
+                required
+                autoFocus
+                value={renameCatValue}
+                onChange={(e) => setRenameCatValue(e.target.value)}
+                className="mt-4 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"
+              />
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRenameCatTarget(null)}
+                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
+                >
+                  Save Name
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {deleteCatId && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+            onClick={() => setDeleteCatId(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+            >
+              <h3 className="text-lg font-extrabold text-stone-900">
+                Delete Category?
+              </h3>
+              <p className="mt-2 text-xs leading-relaxed text-stone-600">
+                This will permanently remove this category and all items inside it from your draft menu.
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteCatId(null)}
+                  className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDeleteCategory}
+                  className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                >
+                  Delete Category
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

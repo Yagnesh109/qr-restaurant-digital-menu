@@ -8,6 +8,7 @@ import {
   generateQrPdf,
   renderQrBuffers,
   resolveQrBaseUrl,
+  resolveRequestOrigin,
 } from "@/lib/qr";
 import type { QRCodeRecord } from "@/types/menu";
 
@@ -32,7 +33,7 @@ export async function GET(
   }
 
   const format = req.nextUrl.searchParams.get("format") || "pdf";
-  const baseUrl = resolveQrBaseUrl(req.nextUrl.origin);
+  const baseUrl = resolveQrBaseUrl(resolveRequestOrigin(req));
 
   const generated = await Promise.all(
     qrs.map(async (qr) => {

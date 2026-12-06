@@ -7,6 +7,7 @@ import {
   generateQrPdf,
   renderQrBuffers,
   resolveQrBaseUrl,
+  resolveRequestOrigin,
 } from "@/lib/qr";
 import type { MenuRecord } from "@/types/menu";
 
@@ -27,7 +28,7 @@ export async function GET(
     .prepare("SELECT * FROM menus WHERE id = ?")
     .get(owned.qr.menu_id)) as MenuRecord | undefined;
 
-  const baseUrl = resolveQrBaseUrl(req.nextUrl.origin);
+  const baseUrl = resolveQrBaseUrl(resolveRequestOrigin(req));
   const targetUrl = buildAbsoluteQrTargetUrl(baseUrl, owned.qr.url);
   const assets = await renderQrBuffers(targetUrl);
 

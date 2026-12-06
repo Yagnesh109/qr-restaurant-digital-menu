@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertItemOwnership, getCurrentUser } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 
 const bulkSchema = z.object({
   itemIds: z.array(z.string()).min(1),
@@ -20,10 +21,13 @@ export async function POST(req: NextRequest) {
   }
 
   // Verify tenant ownership of every item before mutating any
+  const menuIds = new Set<string>();
   for (const itemId of parsed.data.itemIds) {
-    if (!(await assertItemOwnership(itemId, user.id))) {
+    const owned = await assertItemOwnership(itemId, user.id);
+    if (!owned) {
       return fail("One or more items were not found or unauthorized.", 403);
     }
+    menuIds.add(owned.menu.id);
   }
 
   const db = getDb();
@@ -34,6 +38,10 @@ export async function POST(req: NextRequest) {
     const val = parsed.data.action === "mark_available";
     const stmt = db.prepare("UPDATE items SET is_available = ? WHERE id = ?");
     for (const id of parsed.data.itemIds) await stmt.run(val, id);
+  }
+
+  for (const menuId of menuIds) {
+    await syncPublishedMenuIfLive(menuId);
   }
 
   return ok({ updatedCount: parsed.data.itemIds.length });

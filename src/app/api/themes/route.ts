@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import { parseThemeSettings } from "@/lib/theme";
 import type { TemplateRecord, ThemeSettings } from "@/types/menu";
 
@@ -68,6 +69,7 @@ export async function POST(req: NextRequest) {
       owned.menu.theme_id,
       owned.restaurant.id
     );
+    await syncPublishedMenuIfLive(owned.menu.id);
     return ok({
       themeId: owned.menu.theme_id,
       name: nextName,
@@ -89,6 +91,7 @@ export async function POST(req: NextRequest) {
     newThemeId,
     owned.menu.id
   );
+  await syncPublishedMenuIfLive(owned.menu.id);
 
   return ok({ themeId: newThemeId, name: nextName, settings: nextSettings }, 201);
 }

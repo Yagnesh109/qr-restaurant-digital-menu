@@ -185,9 +185,12 @@ export default function OwnerLoginPage() {
             </div>
 
             <div className="mt-5 flex items-center justify-between text-xs text-stone-600">
-              <Link href="/auth/register" className="font-bold text-brand-600 hover:underline">
-                Create new account
-              </Link>
+              <span>
+                New user?{" "}
+                <Link href="/auth/register" className="font-bold text-brand-600 hover:underline">
+                  Register
+                </Link>
+              </span>
               <Link href="/admin/login" className="hover:underline">
                 Admin Portal →
               </Link>

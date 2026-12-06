@@ -5,6 +5,7 @@ import { ok, fail } from "@/lib/api-response";
 import { writeAuditLog, writeRestaurantStatusHistory } from "@/lib/audit";
 import { assertRestaurantOwnership, getCurrentUser } from "@/lib/auth";
 import { menuCache } from "@/lib/cache";
+import { syncPublishedRestaurantMenus } from "@/lib/menu-service";
 import { sanitizeImageUrl, slugifyRestaurantName } from "@/lib/validation";
 
 export async function GET(
@@ -109,6 +110,7 @@ export async function PATCH(
     restaurant.id
   );
 
+  await syncPublishedRestaurantMenus(restaurant.id);
   menuCache.invalidateRestaurant(restaurant.slug, restaurant.short_code);
   menuCache.invalidateRestaurant(nextSlug, restaurant.short_code);
 

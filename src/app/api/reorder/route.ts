@@ -7,6 +7,7 @@ import {
   assertMenuOwnership,
   getCurrentUser,
 } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 
 const reorderSchema = z.discriminatedUnion("type", [
   z.object({
@@ -49,6 +50,7 @@ export async function PATCH(req: NextRequest) {
     for (let index = 0; index < parsed.data.orderedIds.length; index++) {
       await stmt.run(index, parsed.data.orderedIds[index], ownedMenu.menu.id);
     }
+    await syncPublishedMenuIfLive(ownedMenu.menu.id);
     return ok({ message: "Categories reordered." });
   }
 
@@ -67,5 +69,6 @@ export async function PATCH(req: NextRequest) {
     await stmt.run(upd.categoryId, upd.sortOrder, upd.itemId, ownedMenu.menu.id);
   }
 
+  await syncPublishedMenuIfLive(ownedMenu.menu.id);
   return ok({ message: "Items reordered." });
 }

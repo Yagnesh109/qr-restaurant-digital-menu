@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 
 const createCategorySchema = z.object({
   name: z.string().trim().min(1, "Category name is required."),
@@ -41,6 +42,8 @@ export async function POST(
   await db.prepare(
     "INSERT INTO categories (id, menu_id, name, sort_order) VALUES (?, ?, ?, ?)"
   ).run(catId, owned.menu.id, parsed.data.name, maxOrder + 1);
+
+  await syncPublishedMenuIfLive(owned.menu.id);
 
   const category = await db
     .prepare("SELECT * FROM categories WHERE id = ?")

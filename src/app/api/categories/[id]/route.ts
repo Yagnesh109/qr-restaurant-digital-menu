@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertCategoryOwnership, getCurrentUser } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import type { ItemRecord } from "@/types/menu";
 
 const patchCategorySchema = z.object({
@@ -74,6 +75,8 @@ export async function PATCH(
       );
     }
 
+    await syncPublishedMenuIfLive(owned.menu.id);
+
     const newCat = await db
       .prepare("SELECT * FROM categories WHERE id = ?")
       .get(newCatId);
@@ -85,6 +88,7 @@ export async function PATCH(
       parsed.data.name,
       owned.category.id
     );
+    await syncPublishedMenuIfLive(owned.menu.id);
   }
 
   const updated = await db
@@ -106,5 +110,6 @@ export async function DELETE(
 
   const db = getDb();
   await db.prepare("DELETE FROM categories WHERE id = ?").run(owned.category.id);
+  await syncPublishedMenuIfLive(owned.menu.id);
   return ok({ message: "Category deleted." });
 }

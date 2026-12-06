@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertCategoryOwnership, getCurrentUser } from "@/lib/auth";
 import { parsePriceToSmallestUnit } from "@/lib/currency";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import { sanitizeImageUrl } from "@/lib/validation";
 
 const createItemSchema = z.object({
@@ -70,6 +71,8 @@ export async function POST(
     Boolean(parsed.data.is_available),
     maxOrder + 1
   );
+
+  await syncPublishedMenuIfLive(owned.menu.id);
 
   const item = await db.prepare("SELECT * FROM items WHERE id = ?").get(itemId);
   return ok({ item }, 201);

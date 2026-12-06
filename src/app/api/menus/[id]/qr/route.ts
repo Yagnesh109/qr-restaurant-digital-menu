@@ -8,6 +8,7 @@ import {
   buildAbsoluteQrTargetUrl,
   generateQrAssets,
   resolveQrBaseUrl,
+  resolveRequestOrigin,
 } from "@/lib/qr";
 import type { QRCodeRecord } from "@/types/menu";
 
@@ -47,7 +48,7 @@ export async function POST(
     return fail("Invalid QR request.", 400);
   }
 
-  const baseUrl = resolveQrBaseUrl(req.nextUrl.origin);
+  const baseUrl = resolveQrBaseUrl(resolveRequestOrigin(req));
 
   const labels: Array<string | null> =
     parsed.data.tableLabels && parsed.data.tableLabels.length > 0

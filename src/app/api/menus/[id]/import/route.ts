@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertMenuOwnership, getCurrentUser } from "@/lib/auth";
+import { syncPublishedMenuIfLive } from "@/lib/menu-service";
 import {
   parseAndValidateImportFile,
   type ParsedImportRow,
@@ -102,6 +103,8 @@ export async function POST(
       itemCountPerCat.set(catId, currentCount + 1);
       importedCount++;
     }
+
+    await syncPublishedMenuIfLive(owned.menu.id);
 
     return ok({
       importedCount,

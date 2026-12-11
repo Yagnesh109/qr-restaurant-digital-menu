@@ -26,6 +26,7 @@ interface PublicMenuRendererProps {
   onSelectMenu?: (menuId: string) => void;
   tableLabel?: string | null;
   isPreview?: boolean;
+  onAddToCart?: (item: PublishedMenuItem) => void;
 }
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -39,6 +40,7 @@ export function PublicMenuRenderer({
   onSelectMenu,
   tableLabel,
   isPreview = false,
+  onAddToCart,
 }: PublicMenuRendererProps) {
   const { theme } = snapshot;
   const [search, setSearch] = useState("");
@@ -532,12 +534,35 @@ export function PublicMenuRenderer({
                                 {loc.description}
                               </p>
                             )}
-                            <p
-                              className="mt-2 font-sans text-base font-bold leading-none tracking-normal tabular-nums"
-                              style={{ color: theme.primaryColor }}
-                            >
-                              {formatPrice(item.price, snapshot.currency)}
-                            </p>
+                            <div className="mt-2 flex items-center gap-3">
+                              <p
+                                className="font-sans text-base font-bold leading-none tracking-normal tabular-nums"
+                                style={{ color: theme.primaryColor }}
+                              >
+                                {formatPrice(item.price, snapshot.currency)}
+                              </p>
+                              {onAddToCart && item.isAvailable && !isPreview && (
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onAddToCart(item);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      onAddToCart(item);
+                                    }
+                                  }}
+                                  className="rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition-transform active:scale-95"
+                                  style={{ backgroundColor: theme.primaryColor }}
+                                >
+                                  + Add
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           {item.imageUrl && (

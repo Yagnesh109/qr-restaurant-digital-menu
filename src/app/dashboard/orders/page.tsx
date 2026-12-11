@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { RefreshCw, ArrowLeft, Edit3, Check } from "lucide-react";
@@ -37,7 +37,7 @@ const STATUS_OPTIONS: OrderRow["status"][] = [
   "cancelled",
 ];
 
-export default function OrdersDashboardPage() {
+function OrdersDashboardContent() {
   const searchParams = useSearchParams();
   const restaurantId = searchParams.get("restaurantId");
 
@@ -218,5 +218,13 @@ export default function OrdersDashboardPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function OrdersDashboardPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-stone-50 p-6 text-sm text-stone-500">Loading orders...</div>}>
+      <OrdersDashboardContent />
+    </Suspense>
   );
 }

@@ -228,12 +228,12 @@ export async function getPublicRestaurantData(
   const db = getDb();
   const cached = menuCache.get<PublicLookupResult>(cacheKey);
   if (cached) {
-    if (cached.state === "available") {
+    if (cached.state === "ok") {
       const live = (await db
         .prepare(
           "SELECT status, subscription_active, deleted_at FROM restaurants WHERE id = ?"
         )
-        .get(cached.activeMenu.restaurantId)) as
+        .get(cached.restaurant.id)) as
         | {
             status: string;
             subscription_active?: number | boolean;
@@ -247,8 +247,8 @@ export async function getPublicRestaurantData(
         live.status !== "approved"
       ) {
         menuCache.invalidateRestaurant(
-          cached.activeMenu.restaurantSlug,
-          cached.activeMenu.shortCode
+          cached.restaurant.slug,
+          cached.restaurant.shortCode
         );
       } else {
         return cached;

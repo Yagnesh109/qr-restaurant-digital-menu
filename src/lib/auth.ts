@@ -15,6 +15,8 @@ import type {
 
 const ACCESS_COOKIE = "qrmenu_access";
 const REFRESH_COOKIE = "qrmenu_refresh";
+const ADMIN_ACCESS_COOKIE = "qrmenu_admin_access";
+const ADMIN_REFRESH_COOKIE = "qrmenu_admin_refresh";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 10;
@@ -78,12 +80,15 @@ export async function verifyToken(token: string): Promise<SessionPayload | null>
   }
 }
 
-export async function setAuthCookies(user: {
-  id: string;
-  email: string;
-  role: UserRole;
-  name: string;
-}): Promise<void> {
+export async function setAuthCookies(
+  user: {
+    id: string;
+    email: string;
+    role: UserRole;
+    name: string;
+  },
+  portal: "owner" | "admin" = "owner"
+): Promise<void> {
   const payload: SessionPayload = {
     sub: user.id,
     email: user.email,
@@ -94,8 +99,10 @@ export async function setAuthCookies(user: {
   const refresh = await signRefreshToken(payload);
   const cookieStore = await cookies();
   const isProd = process.env.NODE_ENV === "production";
+  const accessName = portal === "admin" ? ADMIN_ACCESS_COOKIE : ACCESS_COOKIE;
+  const refreshName = portal === "admin" ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE;
 
-  cookieStore.set(ACCESS_COOKIE, access, {
+  cookieStore.set(accessName, access, {
     httpOnly: true,
     sameSite: "lax",
     secure: isProd,
@@ -103,7 +110,7 @@ export async function setAuthCookies(user: {
     maxAge: 60 * 60 * 2,
   });
 
-  cookieStore.set(REFRESH_COOKIE, refresh, {
+  cookieStore.set(refreshName, refresh, {
     httpOnly: true,
     sameSite: "lax",
     secure: isProd,
@@ -112,20 +119,47 @@ export async function setAuthCookies(user: {
   });
 }
 
-export async function clearAuthCookies(): Promise<void> {
+export async function clearAuthCookies(portal?: "owner" | "admin"): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.delete(ACCESS_COOKIE);
-  cookieStore.delete(REFRESH_COOKIE);
+  if (!portal || portal === "owner") {
+    cookieStore.delete(ACCESS_COOKIE);
+    cookieStore.delete(REFRESH_COOKIE);
+  }
+  if (!portal || portal === "admin") {
+    cookieStore.delete(ADMIN_ACCESS_COOKIE);
+    cookieStore.delete(ADMIN_REFRESH_COOKIE);
+  }
 }
 
-export async function getCurrentUser(): Promise<UserRecord | null> {
+export async function getCurrentUser(
+  portal?: "owner" | "admin"
+): Promise<UserRecord | null> {
   const cookieStore = await cookies();
-  const access = cookieStore.get(ACCESS_COOKIE)?.value;
+  const primaryAccess =
+    portal === "admin" ? ADMIN_ACCESS_COOKIE : ACCESS_COOKIE;
+  const primaryRefresh =
+    portal === "admin" ? ADMIN_REFRESH_COOKIE : REFRESH_COOKIE;
+  const fallbackAccess =
+    portal === "admin" ? ACCESS_COOKIE : ADMIN_ACCESS_COOKIE;
+  const fallbackRefresh =
+    portal === "admin" ? REFRESH_COOKIE : ADMIN_REFRESH_COOKIE;
+
+  const access = cookieStore.get(primaryAccess)?.value;
   let session = access ? await verifyToken(access) : null;
 
   if (!session) {
-    const refresh = cookieStore.get(REFRESH_COOKIE)?.value;
+    const refresh = cookieStore.get(primaryRefresh)?.value;
     session = refresh ? await verifyToken(refresh) : null;
+  }
+
+  if (!session) {
+    const fbAccess = cookieStore.get(fallbackAccess)?.value;
+    session = fbAccess ? await verifyToken(fbAccess) : null;
+  }
+
+  if (!session) {
+    const fbRefresh = cookieStore.get(fallbackRefresh)?.value;
+    session = fbRefresh ? await verifyToken(fbRefresh) : null;
   }
 
   if (!session) return null;
@@ -136,6 +170,10 @@ export async function getCurrentUser(): Promise<UserRecord | null> {
     .get(session.sub)) as UserRecord | undefined;
 
   return user ?? null;
+}
+
+export async function getCurrentAdmin(): Promise<UserRecord | null> {
+  return getCurrentUser("admin");
 }
 
 export function hashPassword(password: string): string {

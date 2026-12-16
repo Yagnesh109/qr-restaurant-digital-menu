@@ -15,7 +15,9 @@ export function DashboardHeader({
   const router = useRouter();
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch(`/api/auth/logout?portal=${isAdmin ? "admin" : "owner"}`, {
+      method: "POST",
+    });
     router.push(isAdmin ? "/admin/login" : "/auth/login");
   };
 

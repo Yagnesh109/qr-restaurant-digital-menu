@@ -1,11 +1,11 @@
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { ok, fail } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 
 export async function GET() {
   await ensureSeeded();
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user || user.role !== "admin") {
     return fail("Admin access required.", 403);
   }

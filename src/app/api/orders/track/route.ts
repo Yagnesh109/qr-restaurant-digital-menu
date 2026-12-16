@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const placeholders = ids.map(() => "?").join(", ");
     const orders = await db
       .prepare(
-        `SELECT id, restaurant_id, table_number, status, total_amount, customer_notes, created_at
+        `SELECT id, order_code, restaurant_id, table_number, customer_name, status, total_amount, customer_notes, created_at
          FROM orders
          WHERE id IN (${placeholders})
          ORDER BY created_at DESC`

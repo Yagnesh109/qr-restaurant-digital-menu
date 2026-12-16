@@ -54,12 +54,15 @@ export async function POST(req: NextRequest) {
     }
 
     await resetLoginAttempts(user.id);
-    await setAuthCookies({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      name: user.name,
-    });
+    await setAuthCookies(
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        name: user.name,
+      },
+      portal
+    );
 
     return ok({
       user: {

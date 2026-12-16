@@ -5,8 +5,10 @@ import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser, hashPassword, verifyPassword } from "@/lib/auth";
 import { validatePasswordStrength } from "@/lib/validation";
 
-export async function GET() {
-  const user = await getCurrentUser();
+export async function GET(req: NextRequest) {
+  const portal =
+    req.nextUrl.searchParams.get("portal") === "admin" ? "admin" : undefined;
+  const user = await getCurrentUser(portal);
   if (!user) return fail("Unauthorized", 401);
   return ok({
     user: {

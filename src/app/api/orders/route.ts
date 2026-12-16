@@ -4,11 +4,13 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
+import { ensureSubscriptionColumn, isSubscriptionActive } from "@/lib/subscription";
 
 const createOrderSchema = z.object({
   restaurantId: z.string().min(1),
   menuId: z.string().optional().nullable(),
   tableNumber: z.string().trim().min(1, "Table number is required").max(40),
+  customerName: z.string().trim().min(1, "Customer name is required").max(80),
   tableConfirmed: z.boolean().default(true),
   customerNotes: z.string().max(500).optional().nullable(),
   items: z
@@ -22,6 +24,16 @@ const createOrderSchema = z.object({
     .min(1, "At least one item is required"),
 });
 
+const ORDER_CODE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+function generateOrderCode(): string {
+  let code = "";
+  for (let i = 0; i < 6; i++) {
+    code += ORDER_CODE_CHARS[crypto.randomInt(0, ORDER_CODE_CHARS.length)];
+  }
+  return `ORD-${code}`;
+}
+
 let ordersTablesEnsured = false;
 
 async function ensureOrdersTables() {
@@ -31,9 +43,11 @@ async function ensureOrdersTables() {
     await db.exec(`
       CREATE TABLE IF NOT EXISTS orders (
         id TEXT PRIMARY KEY,
+        order_code TEXT,
         restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
         menu_id TEXT REFERENCES menus(id) ON DELETE SET NULL,
         table_number TEXT NOT NULL,
+        customer_name TEXT,
         table_confirmed INTEGER NOT NULL DEFAULT 1,
         status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'preparing', 'ready', 'served', 'cancelled')),
         total_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -41,6 +55,8 @@ async function ensureOrdersTables() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_code TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name TEXT;
       CREATE TABLE IF NOT EXISTS order_items (
         id TEXT PRIMARY KEY,
         order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -51,8 +67,20 @@ async function ensureOrdersTables() {
         notes TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_order_code ON orders(order_code) WHERE order_code IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
     `);
+  } else {
+    for (const stmt of [
+      "ALTER TABLE orders ADD COLUMN order_code TEXT",
+      "ALTER TABLE orders ADD COLUMN customer_name TEXT",
+    ]) {
+      try {
+        await db.exec(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
   }
   ordersTablesEnsured = true;
 }
@@ -66,16 +94,35 @@ export async function POST(req: NextRequest) {
       return fail("Invalid order payload", 400, parsed.error.flatten());
     }
 
-    const { restaurantId, menuId, tableNumber, tableConfirmed, customerNotes, items } =
-      parsed.data;
+    const {
+      restaurantId,
+      menuId,
+      tableNumber,
+      customerName,
+      tableConfirmed,
+      customerNotes,
+      items,
+    } = parsed.data;
 
+    await ensureSubscriptionColumn();
     const db = getDb();
     const restaurant = await db
-      .prepare("SELECT id, status FROM restaurants WHERE id = ? AND deleted_at IS NULL")
-      .get<{ id: string; status: string }>(restaurantId);
+      .prepare(
+        "SELECT id, status, subscription_active FROM restaurants WHERE id = ? AND deleted_at IS NULL"
+      )
+      .get<{ id: string; status: string; subscription_active?: number | boolean }>(
+        restaurantId
+      );
 
     if (!restaurant) {
       return fail("Restaurant not found", 404);
+    }
+
+    if (restaurant.status !== "approved" || !isSubscriptionActive(restaurant)) {
+      return fail(
+        "This restaurant is currently unavailable for ordering.",
+        403
+      );
     }
 
     // Fetch authoritative item prices & names from DB
@@ -123,16 +170,27 @@ export async function POST(req: NextRequest) {
     }
 
     const orderId = crypto.randomUUID();
+    let orderCode = generateOrderCode();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await db
+        .prepare("SELECT id FROM orders WHERE order_code = ?")
+        .get(orderCode);
+      if (!existing) break;
+      orderCode = generateOrderCode();
+    }
+
     await db
       .prepare(
-        `INSERT INTO orders (id, restaurant_id, menu_id, table_number, table_confirmed, status, total_amount, customer_notes)
-         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`
+        `INSERT INTO orders (id, order_code, restaurant_id, menu_id, table_number, customer_name, table_confirmed, status, total_amount, customer_notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
       )
       .run(
         orderId,
+        orderCode,
         restaurantId,
         menuId || null,
         tableNumber,
+        customerName,
         tableConfirmed ? 1 : 0,
         Number(totalAmount.toFixed(2)),
         customerNotes?.trim() || null

@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS restaurants (
   contact_email TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'INR',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'changes_required', 'rejected', 'suspended')),
+  subscription_active INTEGER NOT NULL DEFAULT 1,
   review_notes TEXT,
   deleted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -236,9 +237,11 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY,
+  order_code TEXT,
   restaurant_id TEXT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   menu_id TEXT REFERENCES menus(id) ON DELETE SET NULL,
   table_number TEXT NOT NULL,
+  customer_name TEXT,
   table_confirmed INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'preparing', 'ready', 'served', 'cancelled')),
   total_amount REAL NOT NULL DEFAULT 0,

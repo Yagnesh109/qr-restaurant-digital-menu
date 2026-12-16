@@ -7,6 +7,7 @@ import { ok, fail } from "@/lib/api-response";
 import { writeRestaurantStatusHistory } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { queueNotification } from "@/lib/notifications";
+import { ensureSubscriptionColumn } from "@/lib/subscription";
 import {
   generateShortCode,
   sanitizeImageUrl,
@@ -25,6 +26,7 @@ const createRestaurantSchema = z.object({
 
 export async function GET() {
   await ensureSeeded();
+  await ensureSubscriptionColumn();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
 

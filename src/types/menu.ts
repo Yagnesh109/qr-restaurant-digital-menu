@@ -63,6 +63,7 @@ export interface RestaurantRecord {
   contact_email: string;
   currency: CurrencyCode;
   status: RestaurantStatus;
+  subscription_active?: number | boolean;
   review_notes: string | null;
   deleted_at: string | null;
   created_at: string;

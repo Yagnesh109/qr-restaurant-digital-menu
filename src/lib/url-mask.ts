@@ -1,22 +1,25 @@
 /**
  * Compact URL masking & shortening utility for dashboard routes.
  *
- * Encodes a route type ("r" for restaurant, "m" for menu) and a UUID
+ * Encodes a route type ("r" for restaurant, "m" for menu, "o" for orders) and a UUID
  * into a 23-character URL-safe Base64 token XOR-obfuscated with a key,
- * so internal paths like `/dashboard/restaurants/<uuid>` and
- * `/dashboard/menus/<uuid>` are hidden behind `/v/<token>`.
+ * so internal paths like `/dashboard/restaurants/<uuid>`,
+ * `/dashboard/menus/<uuid>`, and `/dashboard/orders?restaurantId=<uuid>`
+ * are hidden behind `/v/<token>`.
  */
 
-export type MaskedRouteType = "r" | "m";
+export type MaskedRouteType = "r" | "m" | "o";
 
 const TYPE_BYTE: Record<MaskedRouteType, number> = {
   r: 0x52,
   m: 0x4d,
+  o: 0x4f,
 };
 
 const BYTE_TYPE: Record<number, MaskedRouteType> = {
   0x52: "r",
   0x4d: "m",
+  0x4f: "o",
 };
 
 const MASK_SEED =
@@ -116,7 +119,7 @@ export function decodeMaskedTarget(
   // Fallback for non-UUID IDs
   try {
     const text = new TextDecoder().decode(payload);
-    if (text.startsWith("r:") || text.startsWith("m:")) {
+    if (text.startsWith("r:") || text.startsWith("m:") || text.startsWith("o:")) {
       const type = text[0] as MaskedRouteType;
       const id = text.slice(2);
       if (id && !id.includes("/") && !id.includes("..")) {
@@ -137,4 +140,8 @@ export function restaurantUrl(id: string): string {
 export function menuUrl(id: string, query?: string): string {
   const base = `/v/${encodeMaskedTarget("m", id)}`;
   return query ? `${base}${query.startsWith("?") ? query : `?${query}`}` : base;
+}
+
+export function ordersUrl(restaurantId: string): string {
+  return `/v/${encodeMaskedTarget("o", restaurantId)}`;
 }

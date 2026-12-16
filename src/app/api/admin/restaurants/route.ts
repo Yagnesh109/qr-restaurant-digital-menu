@@ -2,11 +2,13 @@ import { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { ok, fail } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
+import { ensureSubscriptionColumn } from "@/lib/subscription";
 
 export async function GET(req: NextRequest) {
   await ensureSeeded();
-  const user = await getCurrentUser();
+  await ensureSubscriptionColumn();
+  const user = await getCurrentAdmin();
   if (!user || user.role !== "admin") {
     return fail("Admin access required.", 403);
   }

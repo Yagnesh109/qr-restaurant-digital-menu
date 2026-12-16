@@ -5,13 +5,13 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { ok, fail } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { DEFAULT_THEME_SETTINGS, parseThemeSettings } from "@/lib/theme";
 import type { TemplateRecord } from "@/types/menu";
 
 export async function GET() {
   await ensureSeeded();
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
@@ -37,7 +37,7 @@ const createTemplateSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
@@ -86,7 +86,7 @@ const patchTemplateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
@@ -123,4 +123,44 @@ export async function PATCH(req: NextRequest) {
   });
 
   return ok({ message: "Template updated." });
+}
+
+export async function DELETE(req: NextRequest) {
+  const admin = await getCurrentAdmin();
+  if (!admin || admin.role !== "admin") {
+    return fail("Admin access required.", 403);
+  }
+
+  let id = req.nextUrl.searchParams.get("id");
+  if (!id) {
+    try {
+      const body = await req.json();
+      if (typeof body?.id === "string") id = body.id;
+    } catch {
+      // ignore empty body
+    }
+  }
+
+  if (!id) {
+    return fail("Template id is required.", 400);
+  }
+
+  const db = getDb();
+  const tpl = (await db
+    .prepare("SELECT * FROM templates WHERE id = ?")
+    .get(id)) as TemplateRecord | undefined;
+  if (!tpl) return fail("Template not found.", 404);
+
+  await db.prepare("DELETE FROM templates WHERE id = ?").run(tpl.id);
+
+  await writeAuditLog({
+    actorId: admin.id,
+    actorEmail: admin.email,
+    action: "template.deleted",
+    targetType: "template",
+    targetId: tpl.id,
+    reason: tpl.name,
+  });
+
+  return ok({ message: "Template deleted." });
 }

@@ -1,6 +1,7 @@
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { menuCache } from "@/lib/cache";
+import { ensureSubscriptionColumn, isSubscriptionActive } from "@/lib/subscription";
 import { parseThemeSettings } from "@/lib/theme";
 import type {
   CategoryRecord,
@@ -219,14 +220,43 @@ export async function getPublicRestaurantData(
   identifier: { slug?: string; shortCode?: string; menuId?: string }
 ): Promise<PublicLookupResult> {
   await ensureSeeded();
+  await ensureSubscriptionColumn();
   const cacheKey = identifier.slug
     ? `public:slug:${identifier.slug}:${identifier.menuId || "default"}`
     : `public:code:${identifier.shortCode}:${identifier.menuId || "default"}`;
 
-  const cached = menuCache.get<PublicLookupResult>(cacheKey);
-  if (cached) return cached;
-
   const db = getDb();
+  const cached = menuCache.get<PublicLookupResult>(cacheKey);
+  if (cached) {
+    if (cached.state === "available") {
+      const live = (await db
+        .prepare(
+          "SELECT status, subscription_active, deleted_at FROM restaurants WHERE id = ?"
+        )
+        .get(cached.activeMenu.restaurantId)) as
+        | {
+            status: string;
+            subscription_active?: number | boolean;
+            deleted_at: string | null;
+          }
+        | undefined;
+      if (
+        !live ||
+        live.deleted_at ||
+        !isSubscriptionActive(live) ||
+        live.status !== "approved"
+      ) {
+        menuCache.invalidateRestaurant(
+          cached.activeMenu.restaurantSlug,
+          cached.activeMenu.shortCode
+        );
+      } else {
+        return cached;
+      }
+    } else {
+      return cached;
+    }
+  }
   const restaurant = identifier.slug
     ? ((await db
         .prepare("SELECT * FROM restaurants WHERE slug = ?")
@@ -239,7 +269,7 @@ export async function getPublicRestaurantData(
     return { state: "not_found" };
   }
 
-  if (restaurant.deleted_at) {
+  if (restaurant.deleted_at || !isSubscriptionActive(restaurant)) {
     const res: PublicLookupResult = {
       state: "unavailable",
       restaurantName: restaurant.name,

@@ -4,13 +4,13 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { ok, fail } from "@/lib/api-response";
 import { writeAuditLog, writeRestaurantStatusHistory } from "@/lib/audit";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { menuCache } from "@/lib/cache";
 import type { RestaurantRecord } from "@/types/menu";
 
 export async function GET() {
   await ensureSeeded();
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }
@@ -35,7 +35,7 @@ const patchReportSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }

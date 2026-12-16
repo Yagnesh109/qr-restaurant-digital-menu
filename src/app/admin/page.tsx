@@ -16,7 +16,10 @@ import {
   Palette,
   BarChart3,
   ExternalLink,
+  GripVertical,
   Plus,
+  Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
@@ -44,6 +47,7 @@ interface AdminRestaurantRow {
   contact_email: string;
   currency: string;
   status: string;
+  subscription_active?: number | boolean;
   review_notes: string | null;
   owner_name: string;
   owner_email: string;
@@ -103,6 +107,14 @@ export default function AdminDashboardPage() {
   const [searchQ, setSearchQ] = useState("");
   const [selectedRestaurant, setSelectedRestaurant] =
     useState<AdminRestaurantRow | null>(null);
+  const [subscriptionTarget, setSubscriptionTarget] = useState<{
+    restaurant: AdminRestaurantRow;
+    nextActive: boolean;
+  } | null>(null);
+  const [togglingSubscription, setTogglingSubscription] = useState(false);
+  const [deleteTemplateTarget, setDeleteTemplateTarget] =
+    useState<TemplateRow | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState(false);
   const [selectedHistory, setSelectedHistory] = useState<
     Array<{ id: string; to_status: string; reason: string | null; created_at: string }>
   >([]);
@@ -111,11 +123,107 @@ export default function AdminDashboardPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Create template form
+  // Create template form & studio state
   const [tplName, setTplName] = useState("");
   const [tplTag, setTplTag] = useState("");
   const [tplDesc, setTplDesc] = useState("");
   const [tplColor, setTplColor] = useState("#ea580c");
+  const [tplMode, setTplMode] = useState<"light" | "dark">("light");
+  const [tplLayout, setTplLayout] = useState<"classic" | "cards" | "compact">("cards");
+  const [tplFont, setTplFont] = useState<"sans" | "serif" | "display">("sans");
+  const [isDropActive, setIsDropActive] = useState(false);
+
+  const TEMPLATE_PRESETS = [
+    {
+      name: "Coastal Seafood",
+      tag: "Seafood",
+      desc: "Breezy ocean palette with crisp photo cards for fresh catches and raw bars.",
+      color: "#0284c7",
+      mode: "light" as const,
+      layout: "cards" as const,
+      font: "sans" as const,
+    },
+    {
+      name: "Artisan Bakery",
+      tag: "Bakery & Cafe",
+      desc: "Warm golden tones with classic editorial typography for pastries and coffee.",
+      color: "#d97706",
+      mode: "light" as const,
+      layout: "classic" as const,
+      font: "serif" as const,
+    },
+    {
+      name: "Midnight Lounge",
+      tag: "Bar & Grill",
+      desc: "Sleek dark mode showcase with bold display headings for cocktails and tapas.",
+      color: "#a855f7",
+      mode: "dark" as const,
+      layout: "cards" as const,
+      font: "display" as const,
+    },
+    {
+      name: "Garden Bistro",
+      tag: "Organic & Vegan",
+      desc: "Fresh emerald accents and airy card layout for farm-to-table dining.",
+      color: "#059669",
+      mode: "light" as const,
+      layout: "cards" as const,
+      font: "serif" as const,
+    },
+    {
+      name: "Street Taco",
+      tag: "Fast Casual",
+      desc: "Vibrant crimson energy with compact scannable rows for quick counter ordering.",
+      color: "#e11d48",
+      mode: "light" as const,
+      layout: "compact" as const,
+      font: "display" as const,
+    },
+    {
+      name: "Spice Heritage",
+      tag: "Fine Dining",
+      desc: "Rich amber-on-charcoal elegance tailored for signature tasting menus.",
+      color: "#f59e0b",
+      mode: "dark" as const,
+      layout: "classic" as const,
+      font: "serif" as const,
+    },
+  ];
+
+  const COLOR_SWATCHES = [
+    { label: "Sunset", hex: "#ea580c" },
+    { label: "Ocean", hex: "#0284c7" },
+    { label: "Emerald", hex: "#059669" },
+    { label: "Crimson", hex: "#e11d48" },
+    { label: "Violet", hex: "#9333ea" },
+    { label: "Saffron", hex: "#d97706" },
+    { label: "Teal", hex: "#0d9488" },
+    { label: "Slate", hex: "#334155" },
+  ];
+
+  const applyStudioBlock = (payload: {
+    kind: "preset" | "color" | "layout" | "font" | "mode";
+    value?: string;
+    preset?: (typeof TEMPLATE_PRESETS)[number];
+  }) => {
+    if (payload.kind === "preset" && payload.preset) {
+      setTplName(payload.preset.name);
+      setTplTag(payload.preset.tag);
+      setTplDesc(payload.preset.desc);
+      setTplColor(payload.preset.color);
+      setTplMode(payload.preset.mode);
+      setTplLayout(payload.preset.layout);
+      setTplFont(payload.preset.font);
+    } else if (payload.kind === "color" && payload.value) {
+      setTplColor(payload.value);
+    } else if (payload.kind === "layout" && payload.value) {
+      setTplLayout(payload.value as "classic" | "cards" | "compact");
+    } else if (payload.kind === "font" && payload.value) {
+      setTplFont(payload.value as "sans" | "serif" | "display");
+    } else if (payload.kind === "mode" && payload.value) {
+      setTplMode(payload.value as "light" | "dark");
+    }
+  };
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -123,7 +231,7 @@ export default function AdminDashboardPage() {
   };
 
   const loadAll = useCallback(async () => {
-    const meRes = await fetch("/api/auth/me");
+    const meRes = await fetch("/api/auth/me?portal=admin");
     if (!meRes.ok) {
       router.push("/admin/login");
       return;
@@ -215,6 +323,36 @@ export default function AdminDashboardPage() {
     await loadAll();
   };
 
+  const handleConfirmSubscriptionToggle = async () => {
+    if (!subscriptionTarget) return;
+    setTogglingSubscription(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/restaurants/${subscriptionTarget.restaurant.id}/subscription`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active: subscriptionTarget.nextActive }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to update subscription.");
+        return;
+      }
+      notify(
+        `Subscription ${
+          subscriptionTarget.nextActive ? "enabled" : "disabled"
+        } for "${subscriptionTarget.restaurant.name}".`
+      );
+      setSubscriptionTarget(null);
+      await loadAll();
+    } finally {
+      setTogglingSubscription(false);
+    }
+  };
+
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch("/api/admin/templates", {
@@ -224,7 +362,15 @@ export default function AdminDashboardPage() {
         name: tplName,
         category_tag: tplTag,
         description: tplDesc,
-        default_theme_settings: { primaryColor: tplColor },
+        default_theme_settings: {
+          primaryColor: tplColor,
+          secondaryColor: tplColor,
+          mode: tplMode,
+          layout: tplLayout,
+          fontFamily: tplFont,
+          backgroundColor: tplMode === "dark" ? "#1c1917" : "#fffaf5",
+          textColor: tplMode === "dark" ? "#fafaf9" : "#1c1917",
+        },
       }),
     });
     if (res.ok) {
@@ -243,6 +389,27 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({ id: tpl.id, is_active: !tpl.is_active }),
     });
     await loadAll();
+  };
+
+  const handleConfirmDeleteTemplate = async () => {
+    if (!deleteTemplateTarget) return;
+    setDeletingTemplate(true);
+    try {
+      const res = await fetch(
+        `/api/admin/templates?id=${encodeURIComponent(deleteTemplateTarget.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        notify(`Template "${deleteTemplateTarget.name}" deleted.`);
+        setDeleteTemplateTarget(null);
+        await loadAll();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Failed to delete template.");
+      }
+    } finally {
+      setDeletingTemplate(false);
+    }
   };
 
   const handleAbuseAction = async (
@@ -398,6 +565,7 @@ export default function AdminDashboardPage() {
                         <th className="px-4 py-3 font-bold">Restaurant</th>
                         <th className="px-4 py-3 font-bold">Owner</th>
                         <th className="px-4 py-3 font-bold">Status</th>
+                        <th className="px-4 py-3 font-bold">Subscription</th>
                         <th className="px-4 py-3 font-bold">Menus / Scans</th>
                         <th className="px-4 py-3 font-bold text-right">
                           Action
@@ -405,7 +573,11 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
-                      {restaurants.map((r) => (
+                      {restaurants.map((r) => {
+                        const subActive =
+                          r.subscription_active !== 0 &&
+                          r.subscription_active !== false;
+                        return (
                         <tr key={r.id} className="hover:bg-stone-50/70">
                           <td className="px-4 py-3">
                             <p className="font-bold text-stone-900">{r.name}</p>
@@ -422,6 +594,40 @@ export default function AdminDashboardPage() {
                           <td className="px-4 py-3">
                             <StatusBadge status={r.status} />
                           </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={subActive}
+                              aria-label={`Toggle subscription for ${r.name}`}
+                              onClick={() =>
+                                setSubscriptionTarget({
+                                  restaurant: r,
+                                  nextActive: !subActive,
+                                })
+                              }
+                              className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 hover:bg-stone-50"
+                            >
+                              <span
+                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                  subActive ? "bg-emerald-500" : "bg-stone-300"
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                                    subActive ? "translate-x-4.5" : "translate-x-1"
+                                  }`}
+                                />
+                              </span>
+                              <span
+                                className={`text-[11px] font-bold ${
+                                  subActive ? "text-emerald-700" : "text-red-600"
+                                }`}
+                              >
+                                {subActive ? "Active" : "Disabled"}
+                              </span>
+                            </button>
+                          </td>
                           <td className="px-4 py-3 text-stone-600">
                             {r.menu_count} menus · {r.scan_count} scans
                           </td>
@@ -435,12 +641,94 @@ export default function AdminDashboardPage() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </div>
             </div>
+
+            {/* Subscription Confirmation Modal */}
+            {subscriptionTarget && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+                onClick={() => !togglingSubscription && setSubscriptionTarget(null)}
+              >
+                <div
+                  className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-stone-900">
+                        {subscriptionTarget.nextActive
+                          ? "Enable Restaurant Subscription?"
+                          : "Disable Restaurant Subscription?"}
+                      </h2>
+                      <p className="mt-0.5 text-xs font-medium text-stone-500">
+                        {subscriptionTarget.restaurant.name} ·{" "}
+                        {subscriptionTarget.restaurant.owner_email}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={togglingSubscription}
+                      onClick={() => setSubscriptionTarget(null)}
+                      aria-label="Close confirmation modal"
+                      className="rounded-xl p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  <div
+                    className={`mt-4 rounded-2xl border p-4 text-xs ${
+                      subscriptionTarget.nextActive
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-red-200 bg-red-50 text-red-900"
+                    }`}
+                  >
+                    {subscriptionTarget.nextActive
+                      ? "Enabling the subscription will restore owner access to menus, QR codes, and live orders, and make the restaurant's public QR menus accessible again."
+                      : "Disabling the subscription will immediately block the restaurant owner from accessing their restaurant workspace and take their public QR menus and ordering offline."}
+                  </div>
+
+                  {error && (
+                    <div className="mt-3 rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700">
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="mt-5 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      disabled={togglingSubscription}
+                      onClick={() => setSubscriptionTarget(null)}
+                      className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-60"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={togglingSubscription}
+                      onClick={handleConfirmSubscriptionToggle}
+                      className={`rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-60 ${
+                        subscriptionTarget.nextActive
+                          ? "bg-emerald-600 hover:bg-emerald-700"
+                          : "bg-red-600 hover:bg-red-700"
+                      }`}
+                    >
+                      {togglingSubscription
+                        ? "Updating..."
+                        : subscriptionTarget.nextActive
+                          ? "Confirm Enable"
+                          : "Confirm Disable"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Review Modal (FR-AD-04, FR-AD-05, FR-AD-07) */}
             {selectedRestaurant && (
@@ -602,52 +890,338 @@ export default function AdminDashboardPage() {
 
         {/* TEMPLATES MANAGER (FR-AD-08) */}
         {tab === "templates" && (
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
-            <form
-              onSubmit={handleCreateTemplate}
-              className="space-y-3 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm lg:col-span-4"
-            >
-              <h2 className="text-base font-extrabold">Add New Template</h2>
-              <input
-                required
-                value={tplName}
-                onChange={(e) => setTplName(e.target.value)}
-                placeholder="Template name (e.g. Coastal Seafood)"
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-              <input
-                required
-                value={tplTag}
-                onChange={(e) => setTplTag(e.target.value)}
-                placeholder="Category tag (e.g. Seafood)"
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-              <textarea
-                required
-                rows={2}
-                value={tplDesc}
-                onChange={(e) => setTplDesc(e.target.value)}
-                placeholder="Short description"
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-              <div className="flex items-center justify-between text-xs font-bold">
-                <span>Primary Color:</span>
-                <input
-                  type="color"
-                  value={tplColor}
-                  onChange={(e) => setTplColor(e.target.value)}
-                  className="h-8 w-12 rounded border"
-                />
+          <div className="mt-6 space-y-8">
+            {/* Top: Tap or Drag & Drop Template Studio */}
+            <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-extrabold text-stone-900">
+                    <Sparkles className="h-5 w-5 text-brand-600" />
+                    Template Studio
+                  </h2>
+                  <p className="mt-0.5 text-xs text-stone-500">
+                    Tap any preset, color, layout, or font below — or drag &amp; drop them onto the live preview canvas.
+                  </p>
+                </div>
               </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand-600 py-2.5 text-xs font-bold text-white"
-              >
-                <Plus className="h-4 w-4" /> Create Template
-              </button>
-            </form>
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:col-span-8">
+              <div className="mt-5 grid gap-6 lg:grid-cols-12">
+                {/* Left: Tappable & Draggable Building Blocks */}
+                <div className="space-y-5 lg:col-span-7">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                      1. Tap or Drag a Style Preset
+                    </p>
+                    <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                      {TEMPLATE_PRESETS.map((preset) => {
+                        const selected = tplName === preset.name;
+                        return (
+                          <button
+                            key={preset.name}
+                            type="button"
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/json",
+                                JSON.stringify({ kind: "preset", preset })
+                              )
+                            }
+                            onClick={() =>
+                              applyStudioBlock({ kind: "preset", preset })
+                            }
+                            className={`group flex flex-col justify-between rounded-2xl border p-3 text-left transition ${
+                              selected
+                                ? "border-brand-500 bg-brand-50/60 ring-2 ring-brand-500/20"
+                                : "border-stone-200 bg-stone-50/70 hover:border-stone-300 hover:bg-white"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="h-3.5 w-3.5 shrink-0 rounded-full shadow-sm"
+                                style={{ backgroundColor: preset.color }}
+                              />
+                              <GripVertical className="h-3.5 w-3.5 text-stone-300 group-hover:text-stone-500" />
+                            </div>
+                            <div className="mt-2">
+                              <p className="text-xs font-extrabold text-stone-900">
+                                {preset.name}
+                              </p>
+                              <p className="text-[11px] font-medium text-stone-500">
+                                {preset.tag} · {preset.mode}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                      2. Tap or Drag Accent Color
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {COLOR_SWATCHES.map((swatch) => (
+                        <button
+                          key={swatch.hex}
+                          type="button"
+                          draggable
+                          onDragStart={(e) =>
+                            e.dataTransfer.setData(
+                              "application/json",
+                              JSON.stringify({ kind: "color", value: swatch.hex })
+                            )
+                          }
+                          onClick={() =>
+                            applyStudioBlock({ kind: "color", value: swatch.hex })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+                            tplColor.toLowerCase() === swatch.hex
+                              ? "border-stone-900 bg-stone-900 text-white"
+                              : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                          }`}
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          {swatch.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        3. Mode
+                      </p>
+                      <div className="mt-2 flex gap-1.5">
+                        {(["light", "dark"] as const).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/json",
+                                JSON.stringify({ kind: "mode", value: m })
+                              )
+                            }
+                            onClick={() =>
+                              applyStudioBlock({ kind: "mode", value: m })
+                            }
+                            className={`flex-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold capitalize transition ${
+                              tplMode === m
+                                ? "border-stone-900 bg-stone-900 text-white"
+                                : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        4. Layout
+                      </p>
+                      <div className="mt-2 flex gap-1.5">
+                        {(["cards", "classic", "compact"] as const).map((l) => (
+                          <button
+                            key={l}
+                            type="button"
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/json",
+                                JSON.stringify({ kind: "layout", value: l })
+                              )
+                            }
+                            onClick={() =>
+                              applyStudioBlock({ kind: "layout", value: l })
+                            }
+                            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-bold capitalize transition ${
+                              tplLayout === l
+                                ? "border-stone-900 bg-stone-900 text-white"
+                                : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
+                          >
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                        5. Font
+                      </p>
+                      <div className="mt-2 flex gap-1.5">
+                        {(["sans", "serif", "display"] as const).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            draggable
+                            onDragStart={(e) =>
+                              e.dataTransfer.setData(
+                                "application/json",
+                                JSON.stringify({ kind: "font", value: f })
+                              )
+                            }
+                            onClick={() =>
+                              applyStudioBlock({ kind: "font", value: f })
+                            }
+                            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-bold capitalize transition ${
+                              tplFont === f
+                                ? "border-stone-900 bg-stone-900 text-white"
+                                : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Live Drop Zone & Form */}
+                <form
+                  onSubmit={handleCreateTemplate}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDropActive(true);
+                  }}
+                  onDragLeave={() => setIsDropActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDropActive(false);
+                    try {
+                      const raw = e.dataTransfer.getData("application/json");
+                      if (raw) applyStudioBlock(JSON.parse(raw));
+                    } catch {
+                      // ignore invalid drop data
+                    }
+                  }}
+                  className={`flex flex-col justify-between space-y-4 rounded-2xl border-2 p-5 transition lg:col-span-5 ${
+                    isDropActive
+                      ? "border-dashed border-brand-500 bg-brand-50/40 ring-4 ring-brand-500/15"
+                      : "border-dashed border-stone-200 bg-stone-50/60"
+                  }`}
+                >
+                  {/* Live Mini Preview */}
+                  <div
+                    className={`rounded-2xl border p-4 shadow-sm transition ${
+                      tplMode === "dark"
+                        ? "border-stone-800 bg-stone-900 text-stone-100"
+                        : "border-stone-200 bg-white text-stone-900"
+                    } ${
+                      tplFont === "serif"
+                        ? "font-serif"
+                        : tplFont === "display"
+                          ? "tracking-tight"
+                          : "font-sans"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
+                        style={{ backgroundColor: tplColor }}
+                      >
+                        {tplTag || "Category"}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase opacity-60">
+                        {tplLayout} · {tplFont}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm font-extrabold">
+                      {tplName || "Drop a preset or type name"}
+                    </p>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] opacity-75">
+                      {tplDesc || "Your live menu template preview updates as you tap or drop."}
+                    </p>
+                    <div
+                      className={`mt-3 grid gap-1.5 ${
+                        tplLayout === "cards" ? "grid-cols-2" : "grid-cols-1"
+                      }`}
+                    >
+                      <div
+                        className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold ${
+                          tplMode === "dark"
+                            ? "border-stone-700 bg-stone-800"
+                            : "border-stone-100 bg-stone-50"
+                        }`}
+                      >
+                        Signature Dish · $14
+                      </div>
+                      <div
+                        className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-semibold ${
+                          tplMode === "dark"
+                            ? "border-stone-700 bg-stone-800"
+                            : "border-stone-100 bg-stone-50"
+                        }`}
+                      >
+                        Chef Special · $18
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Edit Fields */}
+                  <div className="space-y-2.5">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <input
+                        required
+                        value={tplName}
+                        onChange={(e) => setTplName(e.target.value)}
+                        placeholder="Template name"
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold"
+                      />
+                      <input
+                        required
+                        value={tplTag}
+                        onChange={(e) => setTplTag(e.target.value)}
+                        placeholder="Category tag"
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <textarea
+                      required
+                      rows={2}
+                      value={tplDesc}
+                      onChange={(e) => setTplDesc(e.target.value)}
+                      placeholder="Short description"
+                      className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs"
+                    />
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="flex items-center gap-2 text-xs font-bold text-stone-700">
+                        <span>Custom Color:</span>
+                        <input
+                          type="color"
+                          value={tplColor}
+                          onChange={(e) => setTplColor(e.target.value)}
+                          className="h-7 w-10 cursor-pointer rounded border border-stone-200 bg-white"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-brand-700"
+                      >
+                        <Plus className="h-4 w-4" /> Create Template
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            {/* Bottom: Created Templates Grid */}
+            <div>
+              <h3 className="text-sm font-extrabold text-stone-900">
+                Created Templates ({templates.length})
+              </h3>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {templates.map((t) => (
                 <div
                   key={t.id}
@@ -673,16 +1247,85 @@ export default function AdminDashboardPage() {
                       {t.description}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleTemplate(t)}
-                    className="mt-4 rounded-xl border border-stone-200 py-2 text-xs font-bold hover:bg-stone-50"
-                  >
-                    {t.is_active ? "Deactivate Template" : "Activate Template"}
-                  </button>
+                  <div className="mt-4 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTemplate(t)}
+                      className="flex-1 rounded-xl border border-stone-200 py-2 text-xs font-bold hover:bg-stone-50"
+                    >
+                      {t.is_active ? "Deactivate Template" : "Activate Template"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTemplateTarget(t)}
+                      aria-label={`Delete ${t.name}`}
+                      title="Delete template"
+                      className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
+              </div>
             </div>
+
+            {deleteTemplateTarget && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+                onClick={() => !deletingTemplate && setDeleteTemplateTarget(null)}
+              >
+                <div
+                  className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-stone-900">
+                        Delete Template?
+                      </h2>
+                      <p className="mt-0.5 text-xs font-medium text-stone-500">
+                        {deleteTemplateTarget.name} · {deleteTemplateTarget.category_tag}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={deletingTemplate}
+                      onClick={() => setDeleteTemplateTarget(null)}
+                      aria-label="Close delete template modal"
+                      className="rounded-xl p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  <p className="mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+                    Are you sure you want to permanently delete this template?
+                    Existing menus using it will keep their theme settings, but
+                    the template will no longer be available for new menus.
+                  </p>
+
+                  <div className="mt-5 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      disabled={deletingTemplate}
+                      onClick={() => setDeleteTemplateTarget(null)}
+                      className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100 disabled:opacity-60"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingTemplate}
+                      onClick={handleConfirmDeleteTemplate}
+                      className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      {deletingTemplate ? "Deleting..." : "Delete Template"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

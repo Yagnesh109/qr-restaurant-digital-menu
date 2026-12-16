@@ -46,15 +46,19 @@ export function PublicMenuView({
     }
   }, [tableLabel]);
 
+  const [customerName, setCustomerName] = useState("");
   const [customerNotes, setCustomerNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+  const [placedOrderCode, setPlacedOrderCode] = useState<string | null>(null);
   const [myOrderIds, setMyOrderIds] = useState<string[]>([]);
   const [isMyOrdersOpen, setIsMyOrdersOpen] = useState(false);
   const [myOrders, setMyOrders] = useState<Array<{
     id: string;
+    order_code?: string | null;
     table_number: string;
+    customer_name?: string | null;
     status: string;
     total_amount: number;
     created_at: string;
@@ -133,6 +137,12 @@ export function PublicMenuView({
       return;
     }
 
+    const trimmedName = customerName.trim();
+    if (!trimmedName) {
+      setError("Please enter your name before placing the order.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -142,6 +152,7 @@ export function PublicMenuView({
           restaurantId: activeMenu.restaurantId,
           menuId: activeMenu.menuId,
           tableNumber: trimmedTable,
+          customerName: trimmedName,
           tableConfirmed: true,
           customerNotes: customerNotes.trim() || null,
           items: cart.map((entry) => ({
@@ -159,6 +170,7 @@ export function PublicMenuView({
 
       const newOrderId = data.order?.id || "confirmed";
       setPlacedOrderId(newOrderId);
+      setPlacedOrderCode(data.order?.order_code || newOrderId);
       if (data.order?.id) {
         const updatedIds = [data.order.id, ...myOrderIds.filter((id) => id !== data.order.id)].slice(0, 20);
         setMyOrderIds(updatedIds);
@@ -224,32 +236,53 @@ export function PublicMenuView({
               {myOrders.length === 0 ? (
                 <p className="py-6 text-center text-sm text-stone-500">Loading your orders...</p>
               ) : (
-                myOrders.map((ord) => (
-                  <div key={ord.id} className="rounded-2xl border border-stone-200 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold">
-                        Table {ord.table_number}
-                      </span>
-                      <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold uppercase text-amber-900">
-                        {ord.status}
-                      </span>
-                    </div>
-                    <ul className="mt-3 space-y-1 text-sm">
-                      {ord.items.map((it) => (
-                        <li key={it.id} className="flex justify-between">
-                          <span><strong>{it.quantity}x</strong> {it.item_name}</span>
-                          <span className="tabular-nums text-stone-600">
-                            {formatPrice(it.unit_price * it.quantity, activeMenu.currency)}
+                myOrders.map((ord) => {
+                  const itemCount = ord.items.reduce(
+                    (sum, it) => sum + it.quantity,
+                    0
+                  );
+                  const displayOrderId =
+                    ord.order_code || ord.id.slice(0, 8).toUpperCase();
+                  return (
+                    <div key={ord.id} className="rounded-2xl border border-stone-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-lg bg-stone-900 px-2.5 py-1 font-mono text-xs font-bold text-white">
+                            #{displayOrderId}
                           </span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-3 flex justify-between border-t border-stone-100 pt-2 text-sm font-bold">
-                      <span>Total</span>
-                      <span className="tabular-nums">{formatPrice(ord.total_amount, activeMenu.currency)}</span>
+                          <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-bold">
+                            Table {ord.table_number}
+                          </span>
+                          <span className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
+                            {itemCount} {itemCount === 1 ? "item" : "items"}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold uppercase text-amber-900">
+                          {ord.status}
+                        </span>
+                      </div>
+                      {ord.customer_name && (
+                        <p className="mt-2 text-xs font-medium text-stone-600">
+                          Customer: <strong className="text-stone-900">{ord.customer_name}</strong>
+                        </p>
+                      )}
+                      <ul className="mt-3 space-y-1 text-sm">
+                        {ord.items.map((it) => (
+                          <li key={it.id} className="flex justify-between">
+                            <span><strong>{it.quantity}x</strong> {it.item_name}</span>
+                            <span className="tabular-nums text-stone-600">
+                              {formatPrice(it.unit_price * it.quantity, activeMenu.currency)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-3 flex justify-between border-t border-stone-100 pt-2 text-sm font-bold">
+                        <span>Total</span>
+                        <span className="tabular-nums">{formatPrice(ord.total_amount, activeMenu.currency)}</span>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -302,15 +335,17 @@ export function PublicMenuView({
                 <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
                 <h3 className="mt-3 text-lg font-bold">Order Placed!</h3>
                 <p className="mt-1 text-sm text-stone-600">
-                  Your order for <strong>Table {tableNumber}</strong> has been sent to the kitchen.
+                  Your order{customerName.trim() ? ` for ${customerName.trim()}` : ""} at{" "}
+                  <strong>Table {tableNumber}</strong> has been sent to the kitchen.
                 </p>
-                <p className="mt-2 font-mono text-xs text-stone-400">
-                  Order ID: {placedOrderId}
-                </p>
+                <div className="mt-3 inline-block rounded-xl bg-stone-100 px-3.5 py-1.5 font-mono text-xs font-bold text-stone-800">
+                  Order ID: {placedOrderCode || placedOrderId}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
                     setPlacedOrderId(null);
+                    setPlacedOrderCode(null);
                     setIsCartOpen(false);
                   }}
                   className="mt-6 w-full rounded-xl bg-stone-900 py-3 text-sm font-semibold text-white"
@@ -328,7 +363,7 @@ export function PublicMenuView({
                       : "Enter your Table Number"}
                   </h3>
                   <p className="mt-1 text-xs text-amber-800">
-                    Please verify your table number so your order goes to the right table.
+                    Please verify your table number and enter your name so staff can recognize your order.
                   </p>
 
                   {isEditingTable || !tableNumber ? (
@@ -350,6 +385,20 @@ export function PublicMenuView({
                       Not Table {tableNumber}? Change Table
                     </button>
                   )}
+                </div>
+
+                <div className="mt-4">
+                  <label className="block text-xs font-bold text-stone-700">
+                    Your Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Enter your name (e.g. Alex)"
+                    maxLength={80}
+                    className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm font-medium text-stone-900 focus:border-stone-900 focus:outline-none"
+                  />
                 </div>
 
                 {error && (

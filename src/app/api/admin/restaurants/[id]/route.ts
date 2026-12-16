@@ -1,13 +1,13 @@
 import { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user || user.role !== "admin") {
     return fail("Admin access required.", 403);
   }

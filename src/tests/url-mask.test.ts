@@ -3,6 +3,7 @@ import {
   decodeMaskedTarget,
   encodeMaskedTarget,
   menuUrl,
+  ordersUrl,
   restaurantUrl,
 } from "@/lib/url-mask";
 
@@ -23,6 +24,14 @@ describe("url-mask", () => {
     expect(token).toHaveLength(23);
     expect(decodeMaskedTarget(token)).toEqual({ type: "m", id: sampleUuid });
     expect(menuUrl(sampleUuid, "?tab=import")).toBe(`/v/${token}?tab=import`);
+  });
+
+  it("encodes and decodes restaurant order UUIDs", () => {
+    const token = encodeMaskedTarget("o", sampleUuid);
+    expect(token).toHaveLength(23);
+    expect(token).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(decodeMaskedTarget(token)).toEqual({ type: "o", id: sampleUuid });
+    expect(ordersUrl(sampleUuid)).toBe(`/v/${token}`);
   });
 
   it("rejects invalid tokens", () => {

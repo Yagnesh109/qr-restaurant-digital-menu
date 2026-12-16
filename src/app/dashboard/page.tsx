@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { StatusBadge } from "@/components/StatusBadge";
-import { restaurantUrl } from "@/lib/url-mask";
+import { ordersUrl, restaurantUrl } from "@/lib/url-mask";
 
 interface OwnerUser {
   id: string;
@@ -30,6 +30,7 @@ interface RestaurantRow {
   address: string;
   currency: string;
   status: string;
+  subscription_active?: number | boolean;
   review_notes: string | null;
   menu_count: number;
   published_menu_count: number;
@@ -202,6 +203,14 @@ export default function OwnerDashboardPage() {
                       </div>
                     )}
 
+                    {(r.subscription_active === 0 ||
+                      r.subscription_active === false) && (
+                      <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                        Subscription disabled by administrator. System access and
+                        public QR menus are paused.
+                      </div>
+                    )}
+
                     <div className="mt-4 grid grid-cols-3 gap-2 border-t border-stone-100 pt-4 text-center">
                       <div>
                         <p className="text-lg font-extrabold text-stone-900">
@@ -229,30 +238,39 @@ export default function OwnerDashboardPage() {
                   </div>
 
                   <div className="mt-5 flex items-center justify-between gap-2">
-                    <Link
-                      href={restaurantUrl(r.id)}
-                      className="inline-flex flex-1 items-center justify-center rounded-xl bg-stone-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-stone-800"
-                    >
-                      {r.status === "approved"
-                        ? "Manage Menus & QR"
-                        : "View Status / Edit"}
-                    </Link>
-                    <Link
-                      href={`/dashboard/orders?restaurantId=${encodeURIComponent(r.id)}`}
-                      className="inline-flex items-center justify-center rounded-xl border border-stone-200 px-3 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
-                      title="View kitchen orders for this restaurant"
-                    >
-                      Kitchen Orders
-                    </Link>
-                    {r.status === "approved" && r.published_menu_count > 0 && (
-                      <Link
-                        href={`/m/${r.slug}`}
-                        target="_blank"
-                        className="inline-flex items-center justify-center rounded-xl border border-stone-200 p-2.5 text-stone-600 hover:bg-stone-100"
-                        title="Open live public menu"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </Link>
+                    {r.subscription_active === 0 ||
+                    r.subscription_active === false ? (
+                      <span className="inline-flex flex-1 items-center justify-center rounded-xl bg-stone-200 px-3.5 py-2.5 text-xs font-bold text-stone-500">
+                        Subscription Disabled
+                      </span>
+                    ) : (
+                      <>
+                        <Link
+                          href={restaurantUrl(r.id)}
+                          className="inline-flex flex-1 items-center justify-center rounded-xl bg-stone-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-stone-800"
+                        >
+                          {r.status === "approved"
+                            ? "Manage Menus & QR"
+                            : "View Status / Edit"}
+                        </Link>
+                        <Link
+                          href={ordersUrl(r.id)}
+                          className="inline-flex items-center justify-center rounded-xl border border-stone-200 px-3 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                          title="View kitchen orders for this restaurant"
+                        >
+                          Kitchen Orders
+                        </Link>
+                        {r.status === "approved" && r.published_menu_count > 0 && (
+                          <Link
+                            href={`/m/${r.slug}`}
+                            target="_blank"
+                            className="inline-flex items-center justify-center rounded-xl border border-stone-200 p-2.5 text-stone-600 hover:bg-stone-100"
+                            title="Open live public menu"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </Link>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

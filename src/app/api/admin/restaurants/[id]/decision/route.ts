@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { writeAuditLog, writeRestaurantStatusHistory } from "@/lib/audit";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { menuCache } from "@/lib/cache";
 import { queueNotification } from "@/lib/notifications";
 import type { RestaurantRecord, RestaurantStatus } from "@/types/menu";
@@ -31,7 +31,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const admin = await getCurrentUser();
+  const admin = await getCurrentAdmin();
   if (!admin || admin.role !== "admin") {
     return fail("Admin access required.", 403);
   }

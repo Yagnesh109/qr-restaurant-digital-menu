@@ -27,6 +27,8 @@ interface PublicMenuRendererProps {
   tableLabel?: string | null;
   isPreview?: boolean;
   onAddToCart?: (item: PublishedMenuItem) => void;
+  cartQuantities?: Record<string, number>;
+  onUpdateQuantity?: (itemId: string, delta: number) => void;
 }
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -41,6 +43,8 @@ export function PublicMenuRenderer({
   tableLabel,
   isPreview = false,
   onAddToCart,
+  cartQuantities,
+  onUpdateQuantity,
 }: PublicMenuRendererProps) {
   const { theme } = snapshot;
   const [search, setSearch] = useState("");
@@ -541,27 +545,81 @@ export function PublicMenuRenderer({
                               >
                                 {formatPrice(item.price, snapshot.currency)}
                               </p>
-                              {onAddToCart && item.isAvailable && !isPreview && (
-                                <span
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onAddToCart(item);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                      e.preventDefault();
+                              {onAddToCart && item.isAvailable && !isPreview && (() => {
+                                const qty = cartQuantities?.[item.id] ?? 0;
+                                if (qty > 0 && onUpdateQuantity) {
+                                  return (
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-xs font-semibold text-white shadow-sm"
+                                      style={{ backgroundColor: theme.primaryColor }}
+                                    >
+                                      <span
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={`Decrease ${loc.name} quantity`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onUpdateQuantity(item.id, -1);
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            onUpdateQuantity(item.id, -1);
+                                          }
+                                        }}
+                                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded transition-colors hover:bg-black/15 active:scale-95"
+                                      >
+                                        -
+                                      </span>
+                                      <span className="min-w-[1.25rem] text-center tabular-nums">
+                                        {qty}
+                                      </span>
+                                      <span
+                                        role="button"
+                                        tabIndex={0}
+                                        aria-label={`Increase ${loc.name} quantity`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onUpdateQuantity(item.id, 1);
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            onUpdateQuantity(item.id, 1);
+                                          }
+                                        }}
+                                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded transition-colors hover:bg-black/15 active:scale-95"
+                                      >
+                                        +
+                                      </span>
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={(e) => {
                                       e.stopPropagation();
                                       onAddToCart(item);
-                                    }
-                                  }}
-                                  className="rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition-transform active:scale-95"
-                                  style={{ backgroundColor: theme.primaryColor }}
-                                >
-                                  + Add
-                                </span>
-                              )}
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        onAddToCart(item);
+                                      }
+                                    }}
+                                    className="rounded-lg px-2.5 py-1 text-xs font-semibold text-white shadow-sm transition-transform active:scale-95"
+                                    style={{ backgroundColor: theme.primaryColor }}
+                                  >
+                                    + Add
+                                  </span>
+                                );
+                              })()}
                             </div>
                           </div>
 

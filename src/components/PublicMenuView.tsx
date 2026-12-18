@@ -105,6 +105,14 @@ export function PublicMenuView({
     [cart]
   );
 
+  const cartQuantities = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const entry of cart) {
+      map[entry.item.id] = entry.quantity;
+    }
+    return map;
+  }, [cart]);
+
   function handleAddToCart(item: PublishedMenuItem) {
     setPlacedOrderId(null);
     setCart((prev) => {
@@ -199,6 +207,8 @@ export function PublicMenuView({
         onSelectMenu={setSelectedMenuId}
         tableLabel={tableNumber || tableLabel}
         onAddToCart={handleAddToCart}
+        cartQuantities={cartQuantities}
+        onUpdateQuantity={updateQuantity}
       />
 
       {/* Floating My Orders Button */}

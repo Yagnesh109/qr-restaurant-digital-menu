@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { DashboardHeader } from "@/components/DashboardHeader";
 import { StatusBadge } from "@/components/StatusBadge";
+import { AdminDashboardView } from "@/components/admin/AdminDashboardView";
 
 interface AdminStats {
   pendingCount: number;
@@ -90,10 +91,37 @@ interface TemplateRow {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
   const [adminEmail, setAdminEmail] = useState("");
   const [tab, setTab] = useState<
-    "restaurants" | "templates" | "abuse" | "audit" | "analytics"
-  >("restaurants");
+    "overview" | "restaurants" | "templates" | "abuse" | "audit" | "analytics"
+  >(() => {
+    if (
+      urlTab === "restaurants" ||
+      urlTab === "templates" ||
+      urlTab === "abuse" ||
+      urlTab === "audit" ||
+      urlTab === "analytics"
+    ) {
+      return urlTab;
+    }
+    return "overview";
+  });
+
+  useEffect(() => {
+    if (
+      urlTab === "restaurants" ||
+      urlTab === "templates" ||
+      urlTab === "abuse" ||
+      urlTab === "audit" ||
+      urlTab === "analytics"
+    ) {
+      setTab(urlTab);
+    } else {
+      setTab("overview");
+    }
+  }, [urlTab]);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [restaurants, setRestaurants] = useState<AdminRestaurantRow[]>([]);
   const [topScans, setTopScans] = useState<
@@ -425,9 +453,20 @@ export default function AdminDashboardPage() {
     await loadAll();
   };
 
+  if (tab === "overview") {
+    return (
+      <AdminDashboardView
+        onNavigateTab={(t) => {
+          setTab(t);
+          router.push(`/admin?tab=${t}`);
+        }}
+      />
+    );
+  }
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-stone-500">
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
         Loading Admin Console...
       </div>
     );

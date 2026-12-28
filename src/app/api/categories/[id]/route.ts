@@ -5,10 +5,12 @@ import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { assertCategoryOwnership, getCurrentUser } from "@/lib/auth";
 import { syncPublishedMenuIfLive } from "@/lib/menu-service";
+import { ensureOwnerExtensions } from "@/lib/owner-db";
 import type { ItemRecord } from "@/types/menu";
 
 const patchCategorySchema = z.object({
   name: z.string().trim().min(1).optional(),
+  is_enabled: z.boolean().optional(),
   duplicate: z.boolean().optional(),
 });
 
@@ -16,6 +18,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  await ensureOwnerExtensions();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
@@ -83,11 +86,15 @@ export async function PATCH(
     return ok({ category: newCat }, 201);
   }
 
-  if (parsed.data.name) {
-    await db.prepare("UPDATE categories SET name = ? WHERE id = ?").run(
-      parsed.data.name,
-      owned.category.id
-    );
+  if (parsed.data.name !== undefined || parsed.data.is_enabled !== undefined) {
+    const nextName = parsed.data.name ?? owned.category.name;
+    const nextEnabled =
+      parsed.data.is_enabled !== undefined
+        ? Boolean(parsed.data.is_enabled)
+        : owned.category.is_enabled !== 0 && owned.category.is_enabled !== false;
+    await db
+      .prepare("UPDATE categories SET name = ?, is_enabled = ? WHERE id = ?")
+      .run(nextName, nextEnabled, owned.category.id);
     await syncPublishedMenuIfLive(owned.menu.id);
   }
 

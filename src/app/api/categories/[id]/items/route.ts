@@ -6,6 +6,7 @@ import { ok, fail } from "@/lib/api-response";
 import { assertCategoryOwnership, getCurrentUser } from "@/lib/auth";
 import { parsePriceToSmallestUnit } from "@/lib/currency";
 import { syncPublishedMenuIfLive } from "@/lib/menu-service";
+import { ensureOwnerExtensions } from "@/lib/owner-db";
 import { sanitizeImageUrl } from "@/lib/validation";
 
 const createItemSchema = z.object({
@@ -16,12 +17,14 @@ const createItemSchema = z.object({
   image_url: z.string().nullable().optional(),
   is_veg: z.boolean().default(true),
   is_available: z.boolean().default(true),
+  is_featured: z.boolean().default(false),
 });
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  await ensureOwnerExtensions();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
@@ -58,8 +61,8 @@ export async function POST(
   const itemId = crypto.randomUUID();
   await db.prepare(`
     INSERT INTO items (
-      id, category_id, name, description, price, image_url, is_veg, is_available, sort_order
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, category_id, name, description, price, image_url, is_veg, is_available, is_featured, sort_order
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     itemId,
     owned.category.id,
@@ -69,6 +72,7 @@ export async function POST(
     sanitizeImageUrl(parsed.data.image_url),
     Boolean(parsed.data.is_veg),
     Boolean(parsed.data.is_available),
+    Boolean(parsed.data.is_featured),
     maxOrder + 1
   );
 

@@ -10,6 +10,7 @@ import {
 } from "@/lib/auth";
 import { parsePriceToSmallestUnit } from "@/lib/currency";
 import { syncPublishedMenuIfLive } from "@/lib/menu-service";
+import { ensureOwnerExtensions } from "@/lib/owner-db";
 import { sanitizeImageUrl } from "@/lib/validation";
 
 const patchItemSchema = z.object({
@@ -20,6 +21,7 @@ const patchItemSchema = z.object({
   image_url: z.string().nullable().optional(),
   is_veg: z.boolean().optional(),
   is_available: z.boolean().optional(),
+  is_featured: z.boolean().optional(),
   category_id: z.string().optional(),
   duplicate: z.boolean().optional(),
 });
@@ -28,6 +30,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  await ensureOwnerExtensions();
   const user = await getCurrentUser();
   if (!user) return fail("Unauthorized", 401);
   const { id } = await params;
@@ -102,11 +105,15 @@ export async function PATCH(
     parsed.data.is_veg !== undefined ? Boolean(parsed.data.is_veg) : Boolean(owned.item.is_veg);
   const nextAvailable =
     parsed.data.is_available !== undefined ? Boolean(parsed.data.is_available) : Boolean(owned.item.is_available);
+  const nextFeatured =
+    parsed.data.is_featured !== undefined
+      ? Boolean(parsed.data.is_featured)
+      : Boolean(owned.item.is_featured);
 
   await db.prepare(`
     UPDATE items
     SET category_id = ?, name = ?, description = ?, price = ?, image_url = ?,
-        is_veg = ?, is_available = ?
+        is_veg = ?, is_available = ?, is_featured = ?
     WHERE id = ?
   `).run(
     nextCategoryId,
@@ -116,6 +123,7 @@ export async function PATCH(
     nextImg,
     nextVeg,
     nextAvailable,
+    nextFeatured,
     owned.item.id
   );
 

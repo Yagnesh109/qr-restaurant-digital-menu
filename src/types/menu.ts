@@ -58,6 +58,10 @@ export interface RestaurantRecord {
   short_code: string;
   slug_locked: number;
   logo_url: string | null;
+  cover_image_url?: string | null;
+  description?: string | null;
+  cuisine_type?: string | null;
+  opening_hours?: string | null;
   address: string;
   contact_phone: string;
   contact_email: string;
@@ -68,6 +72,15 @@ export interface RestaurantRecord {
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface RestaurantSummary extends RestaurantRecord {
+  menu_count: number;
+  published_menu_count: number;
+  scan_count: number;
+  order_count?: number;
+  today_order_count?: number;
+  qr_count?: number;
 }
 
 export interface TemplateRecord {
@@ -110,6 +123,7 @@ export interface CategoryRecord {
   menu_id: string;
   name: string;
   sort_order: number;
+  is_enabled?: number | boolean;
   created_at: string;
 }
 
@@ -122,6 +136,7 @@ export interface ItemRecord {
   image_url: string | null;
   is_veg: number;
   is_available: number;
+  is_featured?: number | boolean;
   sort_order: number;
   created_at: string;
 }
@@ -135,7 +150,96 @@ export interface QRCodeRecord {
   url: string;
   png_url: string | null;
   svg_url: string | null;
+  is_active?: number | boolean;
+  scan_count?: number;
+  menu_name?: string;
   created_at: string;
+}
+
+export interface RestaurantTableRecord {
+  id: string;
+  restaurant_id: string;
+  table_label: string;
+  capacity: number;
+  zone: string | null;
+  qr_code_id: string | null;
+  qr_url?: string | null;
+  qr_is_active?: number | boolean | null;
+  active_order_count?: number;
+  active_order_total?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  user_id: string | null;
+  channel: "email" | "sms";
+  recipient: string;
+  subject: string;
+  body: string;
+  status: string;
+  is_read?: number | boolean;
+  category?: string;
+  created_at: string;
+}
+
+export interface ImportJobRecord {
+  id: string;
+  restaurant_id: string;
+  menu_id: string;
+  menu_name?: string;
+  filename: string;
+  total_rows: number;
+  valid_rows: number;
+  error_rows: number;
+  status: string;
+  errors_json: string | null;
+  created_at: string;
+}
+
+export type OrderStatus =
+  | "pending"
+  | "preparing"
+  | "ready"
+  | "served"
+  | "cancelled";
+
+export interface OrderItemRecord {
+  id: string;
+  order_id: string;
+  item_id: string | null;
+  item_name: string;
+  quantity: number;
+  unit_price: number;
+  notes: string | null;
+}
+
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  at: string;
+  reason?: string | null;
+  actor?: string | null;
+}
+
+export interface OrderRecord {
+  id: string;
+  order_code?: string | null;
+  restaurant_id: string;
+  restaurant_name: string;
+  currency: CurrencyCode;
+  menu_id?: string | null;
+  table_number: string;
+  customer_name?: string | null;
+  table_confirmed: number | boolean;
+  status: OrderStatus;
+  total_amount: number;
+  customer_notes: string | null;
+  cancel_reason?: string | null;
+  status_history_json?: string | null;
+  created_at: string;
+  updated_at?: string;
+  items: OrderItemRecord[];
 }
 
 export interface PublishedTranslationMap {

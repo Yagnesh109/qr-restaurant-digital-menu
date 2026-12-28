@@ -24,15 +24,29 @@ export async function GET(
   if (!owned) return fail("Menu not found.", 404);
 
   const db = getDb();
-  const qrs = (await db
+  let qrs = (await db
     .prepare("SELECT * FROM qr_codes WHERE menu_id = ? ORDER BY created_at ASC")
     .all(owned.menu.id)) as unknown as QRCodeRecord[];
 
+  const qrIdsParam = req.nextUrl.searchParams.get("qrIds");
+  if (qrIdsParam) {
+    const selectedSet = new Set(
+      qrIdsParam
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+    qrs = qrs.filter((q) => selectedSet.has(q.id));
+  }
+
   if (qrs.length === 0) {
-    return fail("No QR codes generated for this menu yet.", 404);
+    return fail("No QR codes selected or generated for this menu yet.", 404);
   }
 
   const format = req.nextUrl.searchParams.get("format") || "pdf";
+  const layoutParam = req.nextUrl.searchParams.get("layout");
+  const layout: "tent" | "a4" | "sheet" =
+    layoutParam === "a4" || layoutParam === "sheet" ? layoutParam : "tent";
   const baseUrl = resolveQrBaseUrl(resolveRequestOrigin(req));
 
   const generated = await Promise.all(
@@ -63,7 +77,7 @@ export async function GET(
   }
 
   const pdfBytes = await generateQrPdf({
-    layout: "tent",
+    layout,
     items: generated.map(({ qr, targetUrl, assets }) => ({
       restaurantName: owned.restaurant.name,
       menuName: owned.menu.name,

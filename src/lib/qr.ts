@@ -255,11 +255,96 @@ export async function generateQrPdf(params: {
     targetUrl: string;
     pngBuffer: Buffer;
   }>;
-  layout: "a4" | "tent";
+  layout: "a4" | "tent" | "sheet";
 }): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  if (params.layout === "sheet") {
+    const pageW = 595.28;
+    const pageH = 841.89;
+    const cols = 2;
+    const rows = 3;
+    const perPage = cols * rows;
+    const marginX = 32;
+    const marginY = 36;
+    const gap = 16;
+    const cellW = (pageW - marginX * 2 - gap * (cols - 1)) / cols;
+    const cellH = (pageH - marginY * 2 - gap * (rows - 1)) / rows;
+
+    for (let i = 0; i < params.items.length; i += perPage) {
+      const page = pdfDoc.addPage([pageW, pageH]);
+      const chunk = params.items.slice(i, i + perPage);
+
+      for (let j = 0; j < chunk.length; j++) {
+        const item = chunk[j];
+        const col = j % cols;
+        const row = Math.floor(j / cols);
+        const x = marginX + col * (cellW + gap);
+        const y = pageH - marginY - (row + 1) * cellH - row * gap;
+
+        page.drawRectangle({
+          x,
+          y,
+          width: cellW,
+          height: cellH,
+          borderColor: rgb(0.85, 0.85, 0.85),
+          borderWidth: 1,
+          color: rgb(1, 1, 1),
+        });
+
+        page.drawRectangle({
+          x,
+          y: y + cellH - 8,
+          width: cellW,
+          height: 8,
+          color: rgb(0.92, 0.35, 0.05),
+        });
+
+        const title = item.restaurantName.slice(0, 26);
+        const titleW = fontBold.widthOfTextAtSize(title, 11);
+        page.drawText(title, {
+          x: x + (cellW - titleW) / 2,
+          y: y + cellH - 28,
+          size: 11,
+          font: fontBold,
+          color: rgb(0.11, 0.1, 0.09),
+        });
+
+        const sub = item.tableLabel ? `Table ${item.tableLabel}` : "Main Menu QR";
+        const subW = fontBold.widthOfTextAtSize(sub, 10);
+        page.drawText(sub, {
+          x: x + (cellW - subW) / 2,
+          y: y + cellH - 43,
+          size: 10,
+          font: fontBold,
+          color: rgb(0.92, 0.35, 0.05),
+        });
+
+        const qrImage = await pdfDoc.embedPng(item.pngBuffer);
+        const qrSize = 135;
+        page.drawImage(qrImage, {
+          x: x + (cellW - qrSize) / 2,
+          y: y + (cellH - qrSize) / 2 - 12,
+          width: qrSize,
+          height: qrSize,
+        });
+
+        const hint = "Scan to view menu";
+        const hintW = fontRegular.widthOfTextAtSize(hint, 8);
+        page.drawText(hint, {
+          x: x + (cellW - hintW) / 2,
+          y: y + 14,
+          size: 8,
+          font: fontRegular,
+          color: rgb(0.45, 0.45, 0.45),
+        });
+      }
+    }
+
+    return pdfDoc.save();
+  }
 
   for (const item of params.items) {
     // A4 = 595 x 842 pt, Table Tent = 420 x 595 pt (A5 portrait)

@@ -176,6 +176,121 @@ export async function POST(req: NextRequest) {
   return ok({ id, deliveredTo: parsed.data.status === "sent" ? targetOwners.length : 0 }, 201);
 }
 
+const patchNotificationSchema = z.object({
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(2).max(120),
+  message: z.string().trim().min(2).max(2000),
+  type: z.enum(["info", "warning", "promotion", "system"]).default("info"),
+  targetAudience: z
+    .enum(["all_restaurants", "selected_restaurant", "all_owners", "selected_restaurants"])
+    .default("all_restaurants"),
+  restaurantId: z.string().trim().optional().nullable(),
+  deliveryChannel: z.literal("in_app").default("in_app"),
+  scheduleDate: z.string().optional().nullable(),
+  status: z.enum(["draft", "scheduled", "sent"]).default("draft"),
+});
+
+export async function PATCH(req: NextRequest) {
+  await ensureSeeded();
+  await ensureCommTables();
+  const admin = await getCurrentAdmin();
+  if (!admin || admin.role !== "admin") {
+    return fail("Admin access required.", 403);
+  }
+
+  const body = await req.json();
+  const parsed = patchNotificationSchema.safeParse(body);
+  if (!parsed.success) {
+    return fail("Invalid notification update payload.", 400, parsed.error.flatten());
+  }
+
+  const db = getDb();
+  const existing = await db
+    .prepare("SELECT * FROM admin_notifications WHERE id = ?")
+    .get<Record<string, unknown>>(parsed.data.id);
+  if (!existing) {
+    return fail("Notification not found.", 404);
+  }
+
+  const isSpecific =
+    parsed.data.targetAudience === "selected_restaurant" ||
+    parsed.data.targetAudience === "selected_restaurants";
+
+  if (isSpecific && !parsed.data.restaurantId) {
+    return fail("Please select a specific restaurant.", 400);
+  }
+
+  let audienceLabel = "all_restaurants";
+  let targetOwners: Array<{ id: string; email: string }> = [];
+
+  if (isSpecific && parsed.data.restaurantId) {
+    const row = (await db
+      .prepare(
+        `SELECT r.name as restaurant_name, u.id, u.email
+         FROM restaurants r
+         INNER JOIN users u ON u.id = r.owner_id
+         WHERE r.id = ? AND r.deleted_at IS NULL`
+      )
+      .get(parsed.data.restaurantId)) as
+      | { restaurant_name: string; id: string; email: string }
+      | undefined;
+
+    if (!row) {
+      return fail("Selected restaurant not found.", 404);
+    }
+    audienceLabel = `restaurant: ${row.restaurant_name}`;
+    targetOwners = [{ id: row.id, email: row.email }];
+  } else {
+    targetOwners = (await db
+      .prepare(
+        `SELECT DISTINCT u.id, u.email
+         FROM users u
+         INNER JOIN restaurants r ON r.owner_id = u.id
+         WHERE r.deleted_at IS NULL`
+      )
+      .all()) as Array<{ id: string; email: string }>;
+  }
+
+  await db
+    .prepare(
+      `UPDATE admin_notifications
+       SET title = ?, message = ?, type = ?, target_audience = ?, delivery_channel = ?, schedule_date = ?, status = ?
+       WHERE id = ?`
+    )
+    .run(
+      parsed.data.title,
+      parsed.data.message,
+      parsed.data.type,
+      audienceLabel,
+      "in_app",
+      parsed.data.scheduleDate || null,
+      parsed.data.status,
+      parsed.data.id
+    );
+
+  if (parsed.data.status === "sent" && targetOwners.length > 0) {
+    await ensureOwnerExtensions();
+    const insertNotif = db.prepare(
+      `INSERT INTO notifications (id, user_id, channel, recipient, subject, body, status, is_read, category)
+       VALUES (?, ?, 'email', ?, ?, ?, 'sent', 0, 'system')`
+    );
+    for (const owner of targetOwners) {
+      await insertNotif.run(
+        crypto.randomUUID(),
+        owner.id,
+        owner.email,
+        parsed.data.title,
+        parsed.data.message
+      );
+    }
+  }
+
+  return ok({
+    message: "Notification updated.",
+    deliveredTo: parsed.data.status === "sent" ? targetOwners.length : 0,
+  });
+}
+
 export async function DELETE(req: NextRequest) {
   await ensureSeeded();
   await ensureCommTables();

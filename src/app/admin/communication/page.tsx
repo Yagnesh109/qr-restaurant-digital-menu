@@ -9,6 +9,8 @@ import {
   Search,
   Check,
   X,
+  Edit3,
+  Trash2,
 } from "lucide-react";
 import {
   AdminStatusBadge,
@@ -63,6 +65,7 @@ export default function CommunicationPage() {
     scheduleDate: "",
   });
   const [restaurantSearch, setRestaurantSearch] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [sendingNotif, setSendingNotif] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -102,6 +105,61 @@ export default function CommunicationPage() {
       .slice(0, 12);
   }, [restaurants, restaurantSearch]);
 
+  const resetComposer = () => {
+    setEditingId(null);
+    setNotifForm({
+      title: "",
+      message: "",
+      type: "info",
+      targetAudience: "all_restaurants",
+      restaurantId: "",
+      deliveryChannel: "in_app",
+      scheduleDate: "",
+    });
+    setRestaurantSearch("");
+  };
+
+  const openNotificationInComposer = (row: NotificationRow) => {
+    let audience: "all_restaurants" | "selected_restaurant" = "all_restaurants";
+    let matchedRestaurantId = "";
+    if (row.target_audience.startsWith("restaurant: ")) {
+      const targetName = row.target_audience.replace(/^restaurant:\s*/i, "").trim().toLowerCase();
+      const found = restaurants.find((r) => r.name.toLowerCase() === targetName);
+      if (found) {
+        audience = "selected_restaurant";
+        matchedRestaurantId = found.id;
+      }
+    }
+    setEditingId(row.id);
+    setNotifForm({
+      title: row.title,
+      message: row.message,
+      type: (["info", "warning", "promotion", "system"].includes(row.type)
+        ? row.type
+        : "info") as "info" | "warning" | "promotion" | "system",
+      targetAudience: audience,
+      restaurantId: matchedRestaurantId,
+      deliveryChannel: "in_app",
+      scheduleDate: row.schedule_date || "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteNotification = async (id: string) => {
+    const res = await fetch(`/api/admin/communication?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      toast.error("Failed to delete notification");
+      return;
+    }
+    if (editingId === id) {
+      resetComposer();
+    }
+    toast.success("Notification deleted");
+    await loadData();
+  };
+
   const submitNotification = async (status: "draft" | "scheduled" | "sent") => {
     if (notifForm.title.trim().length < 2 || notifForm.message.trim().length < 2) {
       toast.warning("Missing fields", "Please enter both a title and message.");
@@ -117,11 +175,12 @@ export default function CommunicationPage() {
     }
     setSendingNotif(true);
     try {
+      const isEditing = Boolean(editingId);
       const res = await fetch("/api/admin/communication", {
-        method: "POST",
+        method: isEditing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          kind: "notification",
+          ...(isEditing ? { id: editingId } : { kind: "notification" }),
           title: notifForm.title,
           message: notifForm.message,
           type: notifForm.type,
@@ -145,18 +204,11 @@ export default function CommunicationPage() {
           ? "Notification sent to restaurant owner(s)"
           : status === "scheduled"
             ? "Notification scheduled"
-            : "Draft saved"
+            : isEditing
+              ? "Draft updated"
+              : "Draft saved"
       );
-      setNotifForm({
-        title: "",
-        message: "",
-        type: "info",
-        targetAudience: "all_restaurants",
-        restaurantId: "",
-        deliveryChannel: "in_app",
-        scheduleDate: "",
-      });
-      setRestaurantSearch("");
+      resetComposer();
       await loadData();
     } finally {
       setSendingNotif(false);
@@ -216,6 +268,38 @@ export default function CommunicationPage() {
         />
       ),
     },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (r) => (
+        <div className="flex items-center justify-end gap-1.5">
+          {r.status !== "sent" && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openNotificationInComposer(r);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Edit3 className="h-3.5 w-3.5" /> Open
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              deleteNotification(r.id);
+            }}
+            aria-label="Delete notification"
+            className="inline-flex items-center rounded-lg border border-rose-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ),
+    },
   ];
 
   const sentCount = notifications.filter((n) => n.status === "sent").length;
@@ -273,9 +357,20 @@ export default function CommunicationPage() {
         {/* Composer + Live Preview */}
         <div className="grid gap-5 lg:grid-cols-12">
           <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-7">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Notification Composer
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {editingId ? "Edit Draft Notification" : "Notification Composer"}
+              </h3>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetComposer}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  <X className="h-3.5 w-3.5" /> Cancel Edit
+                </button>
+              )}
+            </div>
 
             <div className="space-y-3 text-xs">
               <div>
@@ -493,6 +588,9 @@ export default function CommunicationPage() {
           data={notifications}
           rowKey={(n) => n.id}
           loading={loading}
+          onRowClick={(r) => {
+            if (r.status !== "sent") openNotificationInComposer(r);
+          }}
           emptyState={
             <EmptyState
               icon={<Bell className="h-6 w-6" />}

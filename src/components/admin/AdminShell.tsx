@@ -141,6 +141,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     pendingCount: 0,
     openAbuseReports: 0,
   });
+  const [openReports, setOpenReports] = useState<
+    Array<{
+      id: string;
+      restaurant_name: string;
+      reason: string;
+      details: string | null;
+      status: string;
+      created_at: string;
+    }>
+  >([]);
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -157,9 +167,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
     const loadHeaderData = async () => {
       try {
-        const [meRes, ovRes] = await Promise.all([
+        const [meRes, ovRes, repRes] = await Promise.all([
           fetch("/api/auth/me"),
           fetch("/api/admin/overview"),
+          fetch("/api/admin/abuse-reports"),
         ]);
         if (!active) return;
         if (meRes.ok) {
@@ -176,6 +187,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               openAbuseReports: Number(ov.stats.openAbuseReports || 0),
             });
           }
+        }
+        if (repRes.ok) {
+          const repData = await repRes.json();
+          const allReps = (repData.reports || []) as Array<{
+            id: string;
+            restaurant_name: string;
+            reason: string;
+            details: string | null;
+            status: string;
+            created_at: string;
+          }>;
+          setOpenReports(allReps.filter((r) => r.status === "open"));
         }
       } catch {
         // Non-blocking header fetch
@@ -643,7 +666,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="absolute right-0 top-full z-40 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
                     <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Action Required
                     </p>
@@ -658,17 +681,101 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           {notifications.pendingCount}
                         </span>
                       </Link>
-                      <Link
-                        href="/admin?tab=abuse"
-                        onClick={() => setNotifOpen(false)}
-                        className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-slate-50"
-                      >
-                        <span className="text-slate-700">Open abuse reports</span>
+                      <div className="flex items-center justify-between rounded-lg px-3 py-2 text-sm bg-slate-50/70">
+                        <span className="text-slate-700">Open owner reports</span>
                         <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
-                          {notifications.openAbuseReports}
+                          {openReports.length}
                         </span>
-                      </Link>
+                      </div>
                     </div>
+
+                    {openReports.length > 0 && (
+                      <div className="mt-2.5 border-t border-slate-100 pt-2.5">
+                        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                          Recent Reports from Owners
+                        </p>
+                        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                          {openReports.slice(0, 10).map((rep) => (
+                            <div
+                              key={rep.id}
+                              className="rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 text-xs"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-semibold text-slate-900">
+                                  {rep.restaurant_name}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 font-medium text-slate-700">
+                                {rep.reason}
+                              </p>
+                              {rep.details && (
+                                <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
+                                  {rep.details}
+                                </p>
+                              )}
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await fetch("/api/admin/abuse-reports", {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        reportId: rep.id,
+                                        action: "resolve",
+                                      }),
+                                    });
+                                    if (res.ok) {
+                                      setOpenReports((prev) =>
+                                        prev.filter((item) => item.id !== rep.id)
+                                      );
+                                      setNotifications((prev) => ({
+                                        ...prev,
+                                        openAbuseReports: Math.max(
+                                          0,
+                                          prev.openAbuseReports - 1
+                                        ),
+                                      }));
+                                    }
+                                  }}
+                                  className="rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  Resolve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await fetch("/api/admin/abuse-reports", {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        reportId: rep.id,
+                                        action: "dismiss",
+                                      }),
+                                    });
+                                    if (res.ok) {
+                                      setOpenReports((prev) =>
+                                        prev.filter((item) => item.id !== rep.id)
+                                      );
+                                      setNotifications((prev) => ({
+                                        ...prev,
+                                        openAbuseReports: Math.max(
+                                          0,
+                                          prev.openAbuseReports - 1
+                                        ),
+                                      }));
+                                    }
+                                  }}
+                                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

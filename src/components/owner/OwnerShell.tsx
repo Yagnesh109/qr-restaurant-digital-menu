@@ -38,6 +38,7 @@ import {
   ChevronRight,
   Check,
   AlertTriangle,
+  Flag,
 } from "lucide-react";
 import { useOwner } from "@/components/owner/OwnerContext";
 
@@ -153,6 +154,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
       { label: "Account Settings", href: "/dashboard/settings", icon: Settings },
       { label: "Help & Support", href: "/dashboard/help", icon: HelpCircle },
+      { label: "Report to Admin", href: "/dashboard/report-admin", icon: Flag },
       { label: "Profile", href: "/dashboard/account", icon: UserCircle },
     ],
   },

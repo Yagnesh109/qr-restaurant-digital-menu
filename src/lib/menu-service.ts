@@ -35,8 +35,13 @@ export async function buildMenuSnapshot(menuId: string): Promise<PublishedMenuSn
   }
 
   const categories = (await db
-    .prepare("SELECT * FROM categories WHERE menu_id = ? ORDER BY sort_order ASC, created_at ASC")
+    .prepare(
+      "SELECT * FROM categories WHERE menu_id = ? ORDER BY sort_order ASC, created_at ASC"
+    )
     .all(menuId)) as unknown as CategoryRecord[];
+  const visibleCategories = categories.filter(
+    (c) => c.is_enabled !== 0 && c.is_enabled !== false
+  );
 
   const itemsByCat = new Map<string, ItemRecord[]>();
   const allItems = (await db
@@ -108,7 +113,7 @@ export async function buildMenuSnapshot(menuId: string): Promise<PublishedMenuSn
     defaultLanguage: menu.language || "en",
     availableLanguages,
     theme: parseThemeSettings(themeRaw),
-    categories: categories.map((c) => ({
+    categories: visibleCategories.map((c) => ({
       id: c.id,
       name: c.name,
       sortOrder: c.sort_order,

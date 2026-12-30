@@ -20,7 +20,7 @@ import {
   FileSpreadsheet,
   X,
 } from "lucide-react";
-import { DashboardHeader } from "@/components/DashboardHeader";
+import { OwnerShell } from "@/components/owner/OwnerShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { menuUrl } from "@/lib/url-mask";
@@ -379,9 +379,8 @@ export default function RestaurantDetailPage() {
     restaurant.subscription_active === false
   ) {
     return (
-      <div className="min-h-screen bg-stone-50">
-        <DashboardHeader title="MenuPulse Owner" />
-        <main className="mx-auto max-w-xl px-4 py-16 text-center">
+      <OwnerShell breadcrumb={[{ label: "My Restaurants", href: "/dashboard/restaurants" }, { label: restaurant.name }]}>
+        <div className="mx-auto max-w-xl py-16 text-center">
           <div className="rounded-3xl border border-red-200 bg-white p-8 shadow-sm">
             <h1 className="text-xl font-extrabold text-stone-900">
               {restaurant.name}
@@ -401,8 +400,8 @@ export default function RestaurantDetailPage() {
               Return to Dashboard
             </Link>
           </div>
-        </main>
-      </div>
+        </div>
+      </OwnerShell>
     );
   }
 
@@ -421,18 +420,13 @@ export default function RestaurantDetailPage() {
   );
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      <DashboardHeader title="MenuPulse Owner" />
-
-      <main className="w-full px-4 py-8 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-stone-500">
-          <Link href="/dashboard" className="hover:text-stone-900">
-            All restaurants
-          </Link>
-          <span>/</span>
-          <span className="font-semibold text-stone-900">{restaurant.name}</span>
-        </nav>
+    <OwnerShell
+      breadcrumb={[
+        { label: "My Restaurants", href: "/dashboard/restaurants" },
+        { label: restaurant.name },
+      ]}
+    >
+      <div>
 
         {/* Restaurant Header */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -1644,7 +1638,7 @@ export default function RestaurantDetailPage() {
             </div>
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </OwnerShell>
   );
 }

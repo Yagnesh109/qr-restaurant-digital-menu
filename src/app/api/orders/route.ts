@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { ok, fail } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureSubscriptionColumn, isSubscriptionActive } from "@/lib/subscription";
+import { ensureOwnerExtensions } from "@/lib/owner-db";
 
 const createOrderSchema = z.object({
   restaurantId: z.string().min(1),
@@ -235,7 +236,14 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const restaurantId = searchParams.get("restaurantId");
     const status = searchParams.get("status");
+    const scope = searchParams.get("scope"); // "live" | "history" | null
+    const dateFrom = searchParams.get("dateFrom");
+    const dateTo = searchParams.get("dateTo");
+    const search = searchParams.get("search")?.trim();
+    const tableFilter = searchParams.get("table")?.trim();
+    const format = searchParams.get("format");
 
+    await ensureOwnerExtensions();
     const db = getDb();
     const params: unknown[] = [];
     const conditions: string[] = [];
@@ -250,12 +258,40 @@ export async function GET(req: NextRequest) {
       params.push(restaurantId);
     }
 
-    if (status) {
+    if (status && status !== "all") {
       conditions.push("o.status = ?");
       params.push(status);
+    } else if (scope === "live") {
+      conditions.push("o.status IN ('pending', 'preparing', 'ready', 'served', 'cancelled')");
+    }
+
+    if (dateFrom) {
+      conditions.push("o.created_at >= ?");
+      params.push(dateFrom);
+    }
+
+    if (dateTo) {
+      // Include the entire end day if YYYY-MM-DD
+      const endValue = dateTo.length === 10 ? `${dateTo}T23:59:59.999Z` : dateTo;
+      conditions.push("o.created_at <= ?");
+      params.push(endValue);
+    }
+
+    if (tableFilter) {
+      conditions.push("LOWER(o.table_number) = LOWER(?)");
+      params.push(tableFilter);
+    }
+
+    if (search) {
+      const pattern = `%${search.toLowerCase()}%`;
+      conditions.push(
+        "(LOWER(COALESCE(o.order_code, '')) LIKE ? OR LOWER(o.id) LIKE ? OR LOWER(o.table_number) LIKE ? OR LOWER(COALESCE(o.customer_name, '')) LIKE ?)"
+      );
+      params.push(pattern, pattern, pattern, pattern);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rowLimit = scope === "history" ? 500 : 100;
 
     const orders = await db
       .prepare(
@@ -264,7 +300,7 @@ export async function GET(req: NextRequest) {
          JOIN restaurants r ON r.id = o.restaurant_id
          ${whereClause}
          ORDER BY o.created_at DESC
-         LIMIT 100`
+         LIMIT ${rowLimit}`
       )
       .all<Record<string, unknown>>(...params);
 
@@ -276,6 +312,46 @@ export async function GET(req: NextRequest) {
         return { ...order, items };
       })
     );
+
+    if (format === "csv") {
+      const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = [
+        "Order Code",
+        "Restaurant",
+        "Table",
+        "Customer",
+        "Status",
+        "Total (Major Units)",
+        "Currency",
+        "Items",
+        "Cancel Reason",
+        "Created At",
+      ].join(",");
+      const rows = enriched.map((o: Record<string, unknown>) => {
+        const itemSummary = ((o.items as Array<{ quantity: number; item_name: string }>) || [])
+          .map((i) => `${i.quantity}x ${i.item_name}`)
+          .join("; ");
+        return [
+          escape(o.order_code || String(o.id).slice(0, 8)),
+          escape(o.restaurant_name),
+          escape(o.table_number),
+          escape(o.customer_name || ""),
+          escape(o.status),
+          escape((Number(o.total_amount || 0) / 100).toFixed(2)),
+          escape(o.currency || "INR"),
+          escape(itemSummary),
+          escape(o.cancel_reason || ""),
+          escape(o.created_at),
+        ].join(",");
+      });
+      return new Response([header, ...rows].join("\n"), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="orders-history.csv"`,
+        },
+      });
+    }
 
     return ok({ orders: enriched });
   } catch (err) {

@@ -27,7 +27,12 @@ export async function GET(
 
   const db = getDb();
   const menus = await db
-    .prepare("SELECT * FROM menus WHERE restaurant_id = ? ORDER BY created_at DESC")
+    .prepare(
+      `SELECT m.*,
+        (SELECT COUNT(*) FROM categories c WHERE c.menu_id = m.id) as category_count,
+        (SELECT COUNT(*) FROM items i INNER JOIN categories c ON c.id = i.category_id WHERE c.menu_id = m.id) as item_count
+       FROM menus m WHERE m.restaurant_id = ? ORDER BY m.created_at DESC`
+    )
     .all(restaurant.id);
 
   return ok({ menus });

@@ -9,7 +9,6 @@ import {
   Users,
   CreditCard,
   BarChart3,
-  ShieldAlert,
   Bell,
   Palette,
   ShieldCheck,
@@ -70,15 +69,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: BarChart3,
     match: (p, t) =>
       p.startsWith("/admin/analytics") || (p === "/admin" && t === "analytics"),
-  },
-  {
-    label: "Moderation",
-    href: "/admin/moderation",
-    icon: ShieldAlert,
-    match: (p, t) =>
-      p.startsWith("/admin/moderation") ||
-      p.startsWith("/admin/abuse-reports") ||
-      (p === "/admin" && t === "abuse"),
   },
   {
     label: "Communication",

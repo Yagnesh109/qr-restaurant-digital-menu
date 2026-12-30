@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { ok, fail } from "@/lib/api-response";
 import { getCurrentAdmin } from "@/lib/auth";
+import { ensureOwnerExtensions } from "@/lib/owner-db";
 
 let commTablesEnsured = false;
 
@@ -18,24 +19,11 @@ async function ensureCommTables() {
         title TEXT NOT NULL,
         message TEXT NOT NULL,
         type TEXT NOT NULL DEFAULT 'info',
-        target_audience TEXT NOT NULL DEFAULT 'all_owners',
-        delivery_channel TEXT NOT NULL DEFAULT 'email',
+        target_audience TEXT NOT NULL DEFAULT 'all_restaurants',
+        delivery_channel TEXT NOT NULL DEFAULT 'in_app',
         schedule_date TEXT,
         status TEXT NOT NULL DEFAULT 'draft',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-      CREATE TABLE IF NOT EXISTS announcements (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        content TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT 'General',
-        audience TEXT NOT NULL DEFAULT 'All Owners',
-        publish_date TEXT,
-        expiry_date TEXT,
-        status TEXT NOT NULL DEFAULT 'draft',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
   } else {
@@ -45,24 +33,11 @@ async function ensureCommTables() {
         title TEXT NOT NULL,
         message TEXT NOT NULL,
         type TEXT NOT NULL DEFAULT 'info',
-        target_audience TEXT NOT NULL DEFAULT 'all_owners',
-        delivery_channel TEXT NOT NULL DEFAULT 'email',
+        target_audience TEXT NOT NULL DEFAULT 'all_restaurants',
+        delivery_channel TEXT NOT NULL DEFAULT 'in_app',
         schedule_date TEXT,
         status TEXT NOT NULL DEFAULT 'draft',
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-      CREATE TABLE IF NOT EXISTS announcements (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        content TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT 'General',
-        audience TEXT NOT NULL DEFAULT 'All Owners',
-        publish_date TEXT,
-        expiry_date TEXT,
-        status TEXT NOT NULL DEFAULT 'draft',
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
     `);
   }
@@ -70,27 +45,17 @@ async function ensureCommTables() {
 }
 
 const notificationSchema = z.object({
-  kind: z.literal("notification"),
+  kind: z.literal("notification").default("notification"),
   title: z.string().trim().min(2).max(120),
   message: z.string().trim().min(2).max(2000),
   type: z.enum(["info", "warning", "promotion", "system"]).default("info"),
-  targetAudience: z.enum(["all_owners", "selected_owners", "selected_restaurants"]).default("all_owners"),
-  deliveryChannel: z.enum(["email", "in_app", "sms", "all"]).default("email"),
+  targetAudience: z
+    .enum(["all_restaurants", "selected_restaurant", "all_owners", "selected_restaurants"])
+    .default("all_restaurants"),
+  restaurantId: z.string().trim().optional().nullable(),
+  deliveryChannel: z.literal("in_app").default("in_app"),
   scheduleDate: z.string().optional().nullable(),
   status: z.enum(["draft", "scheduled", "sent"]).default("draft"),
-});
-
-const announcementSchema = z.object({
-  kind: z.literal("announcement"),
-  id: z.string().optional(),
-  title: z.string().trim().min(2).max(140),
-  description: z.string().trim().max(400).default(""),
-  content: z.string().trim().max(5000).default(""),
-  category: z.string().trim().min(1).max(60).default("General"),
-  audience: z.string().trim().min(1).max(60).default("All Owners"),
-  publishDate: z.string().optional().nullable(),
-  expiryDate: z.string().optional().nullable(),
-  status: z.enum(["draft", "scheduled", "published"]).default("draft"),
 });
 
 export async function GET() {
@@ -102,12 +67,20 @@ export async function GET() {
   }
 
   const db = getDb();
-  const [notifications, announcements] = await Promise.all([
+  const [notifications, restaurants] = await Promise.all([
     db.prepare("SELECT * FROM admin_notifications ORDER BY created_at DESC LIMIT 100").all(),
-    db.prepare("SELECT * FROM announcements ORDER BY created_at DESC LIMIT 100").all(),
+    db
+      .prepare(
+        `SELECT r.id, r.name, r.slug, r.owner_id, u.name as owner_name, u.email as owner_email
+         FROM restaurants r
+         INNER JOIN users u ON u.id = r.owner_id
+         WHERE r.deleted_at IS NULL
+         ORDER BY r.name ASC`
+      )
+      .all(),
   ]);
 
-  return ok({ notifications, announcements });
+  return ok({ notifications, restaurants });
 }
 
 export async function POST(req: NextRequest) {
@@ -121,96 +94,86 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const db = getDb();
 
-  if (body?.kind === "notification") {
-    const parsed = notificationSchema.safeParse(body);
-    if (!parsed.success) {
-      return fail("Invalid notification payload.", 400, parsed.error.flatten());
+  const parsed = notificationSchema.safeParse(body);
+  if (!parsed.success) {
+    return fail("Invalid notification payload.", 400, parsed.error.flatten());
+  }
+
+  const isSpecific =
+    parsed.data.targetAudience === "selected_restaurant" ||
+    parsed.data.targetAudience === "selected_restaurants";
+
+  if (isSpecific && !parsed.data.restaurantId) {
+    return fail("Please select a specific restaurant.", 400);
+  }
+
+  let audienceLabel = "all_restaurants";
+  let targetOwners: Array<{ id: string; email: string }> = [];
+
+  if (isSpecific && parsed.data.restaurantId) {
+    const row = (await db
+      .prepare(
+        `SELECT r.name as restaurant_name, u.id, u.email
+         FROM restaurants r
+         INNER JOIN users u ON u.id = r.owner_id
+         WHERE r.id = ? AND r.deleted_at IS NULL`
+      )
+      .get(parsed.data.restaurantId)) as
+      | { restaurant_name: string; id: string; email: string }
+      | undefined;
+
+    if (!row) {
+      return fail("Selected restaurant not found.", 404);
     }
-    const id = crypto.randomUUID();
-    await db
+    audienceLabel = `restaurant: ${row.restaurant_name}`;
+    targetOwners = [{ id: row.id, email: row.email }];
+  } else {
+    targetOwners = (await db
       .prepare(
-        `INSERT INTO admin_notifications (id, title, message, type, target_audience, delivery_channel, schedule_date, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `SELECT DISTINCT u.id, u.email
+         FROM users u
+         INNER JOIN restaurants r ON r.owner_id = u.id
+         WHERE r.deleted_at IS NULL`
       )
-      .run(
-        id,
-        parsed.data.title,
-        parsed.data.message,
-        parsed.data.type,
-        parsed.data.targetAudience,
-        parsed.data.deliveryChannel,
-        parsed.data.scheduleDate || null,
-        parsed.data.status
-      );
-    return ok({ id }, 201);
+      .all()) as Array<{ id: string; email: string }>;
   }
 
-  if (body?.kind === "announcement") {
-    const parsed = announcementSchema.safeParse(body);
-    if (!parsed.success) {
-      return fail("Invalid announcement payload.", 400, parsed.error.flatten());
+  const id = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO admin_notifications (id, title, message, type, target_audience, delivery_channel, schedule_date, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      id,
+      parsed.data.title,
+      parsed.data.message,
+      parsed.data.type,
+      audienceLabel,
+      "in_app",
+      parsed.data.scheduleDate || null,
+      parsed.data.status
+    );
+
+  // Deliver immediately to restaurant owner(s) in-app notifications when sent
+  if (parsed.data.status === "sent" && targetOwners.length > 0) {
+    await ensureOwnerExtensions();
+    const insertNotif = db.prepare(
+      `INSERT INTO notifications (id, user_id, channel, recipient, subject, body, status, is_read, category)
+       VALUES (?, ?, 'email', ?, ?, ?, 'sent', 0, 'system')`
+    );
+    for (const owner of targetOwners) {
+      await insertNotif.run(
+        crypto.randomUUID(),
+        owner.id,
+        owner.email,
+        parsed.data.title,
+        parsed.data.message
+      );
     }
-    const id = crypto.randomUUID();
-    await db
-      .prepare(
-        `INSERT INTO announcements (id, title, description, content, category, audience, publish_date, expiry_date, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        id,
-        parsed.data.title,
-        parsed.data.description,
-        parsed.data.content,
-        parsed.data.category,
-        parsed.data.audience,
-        parsed.data.publishDate || null,
-        parsed.data.expiryDate || null,
-        parsed.data.status
-      );
-    return ok({ id }, 201);
   }
 
-  return fail("Unsupported kind.", 400);
-}
-
-export async function PATCH(req: NextRequest) {
-  await ensureSeeded();
-  await ensureCommTables();
-  const admin = await getCurrentAdmin();
-  if (!admin || admin.role !== "admin") {
-    return fail("Admin access required.", 403);
-  }
-
-  const body = await req.json();
-  const db = getDb();
-
-  if (body?.kind === "announcement" && body?.id) {
-    const existing = await db
-      .prepare("SELECT * FROM announcements WHERE id = ?")
-      .get<Record<string, unknown>>(String(body.id));
-    if (!existing) return fail("Announcement not found.", 404);
-
-    await db
-      .prepare(
-        `UPDATE announcements
-         SET title = ?, description = ?, content = ?, category = ?, audience = ?, publish_date = ?, expiry_date = ?, status = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .run(
-        body.title ?? existing.title,
-        body.description ?? existing.description,
-        body.content ?? existing.content,
-        body.category ?? existing.category,
-        body.audience ?? existing.audience,
-        body.publishDate !== undefined ? body.publishDate : existing.publish_date,
-        body.expiryDate !== undefined ? body.expiryDate : existing.expiry_date,
-        body.status ?? existing.status,
-        String(body.id)
-      );
-    return ok({ message: "Announcement updated." });
-  }
-
-  return fail("Invalid update request.", 400);
+  return ok({ id, deliveredTo: parsed.data.status === "sent" ? targetOwners.length : 0 }, 201);
 }
 
 export async function DELETE(req: NextRequest) {
@@ -222,14 +185,9 @@ export async function DELETE(req: NextRequest) {
   }
 
   const id = req.nextUrl.searchParams.get("id");
-  const kind = req.nextUrl.searchParams.get("kind") || "announcement";
   if (!id) return fail("Missing id.", 400);
 
   const db = getDb();
-  if (kind === "announcement") {
-    await db.prepare("DELETE FROM announcements WHERE id = ?").run(id);
-    return ok({ message: "Announcement deleted." });
-  }
   await db.prepare("DELETE FROM admin_notifications WHERE id = ?").run(id);
   return ok({ message: "Notification deleted." });
 }

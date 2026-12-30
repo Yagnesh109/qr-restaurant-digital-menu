@@ -42,8 +42,8 @@ export function normalizePostgresSql(sql: string): string {
     "TO_CHAR(scanned_at, 'HH24')"
   );
   // Boolean literals in SQL
-  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available|is_enabled|is_featured|is_read)\s*=\s*1\b/gi, "$1 = TRUE");
-  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available|is_enabled|is_featured|is_read)\s*=\s*0\b/gi, "$1 = FALSE");
+  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available|is_enabled|is_featured)\s*=\s*1\b/gi, "$1 = TRUE");
+  normalized = normalized.replace(/\b(verified|slug_locked|is_active|is_veg|is_available|is_enabled|is_featured)\s*=\s*0\b/gi, "$1 = FALSE");
 
   return normalized;
 }
